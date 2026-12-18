@@ -1,0 +1,101 @@
+# 생활 법률 판례·법령 데이터 수집기
+
+국가법령정보 공동활용 Open API(open.law.go.kr)에서 **생활 분쟁 분야별 법령 조문과 판례**를 내려받아,
+RAG 검색에 바로 쓸 수 있는 JSONL 파일로 정리합니다.
+
+기본 분야: 임대차 · 폭행·시비 · 명예훼손·온라인 · 지인 간 돈거래 · 중고거래·사기 · 임금·근로 · 이웃·생활 · 교통사고
+
+## 1. 인증값(OC) 발급 (최초 1회)
+
+1. https://open.law.go.kr 회원가입
+2. 상단 **OPEN API → OPEN API 신청**에서 활용 신청
+   - **서버 IP/도메인**: 스크립트를 실행할 PC의 공인 IP를 적습니다(네이버에 "내 IP" 검색).
+     집·학교·카페처럼 네트워크가 바뀌면 IP도 바뀌므로, 인증 오류가 나면 IP 등록부터 확인하세요.
+   - 사용할 API는 **법령**과 **판례**를 체크
+3. 승인 후 **OC = 신청 시 직접 지정한 API인증키**입니다 (OPEN API 신청정보 -> API인증키(OC))
+
+## 2. 실행
+
+```bash
+pip install -r requirements.txt
+
+# macOS / Linux
+export LAW_OC=hong123
+# Windows PowerShell
+$env:LAW_OC="발급받은_인증값"
+
+python collect.py check            # 인증 확인 (✅가 나오면 OK)
+python collect.py domains          # 분야 목록
+python collect.py all -d 임대차     # 한 분야만 먼저 받아보기 (추천)
+python collect.py all              # 전체 분야 (판례 수천~1만여 건, 1~2시간)
+python collect.py stats            # 분야별·법원별 수집 현황
+python collect.py laws --refresh   # 법 개정 반영해 법령 다시 받기
+```
+
+`-d`는 여러 번 쓸 수 있습니다: `python collect.py precs -d "지인 간 돈거래" -d 폭행·시비`
+
+중간에 끊겨도 **다시 실행하면 받은 것은 건너뛰고 이어서** 받습니다. 분야를 나눠 여러 번 받아도 결과 파일에 누적됩니다.
+
+## 3. 결과물
+
+```
+data/
+├─ raw/                         # API 원본 (재가공용, 지우지 말 것)
+│  ├─ laws/<법령명>.json
+│  ├─ prec_index.jsonl          # 판례 목록
+│  └─ prec/<판례일련번호>.json
+└─ processed/                   # ← RAG에서 쓰는 파일
+   ├─ law_articles.jsonl        # 조문 1개 = 1줄
+   └─ precedents.jsonl          # 판례 1건 = 1줄
+```
+
+**law_articles.jsonl** 한 줄 예시
+```json
+{"id": "...", "law_name": "주택임대차보호법", "article": "제3조의2", "title": "보증금의 회수",
+ "chapter": "제1장 총칙", "text": "제3조의2(보증금의 회수) ...", "effective": "20250101",
+ "citation": "주택임대차보호법 제3조의2", "domains": ["임대차"]}
+```
+
+**precedents.jsonl** 주요 필드
+
+| 필드 | 내용 | RAG에서의 쓰임 |
+|---|---|---|
+| `case_no`, `court`, `date` | 사건번호·법원·선고일 | 답변의 출처 표기, 인용 검증 |
+| `holding` | 판시사항 | 검색 대상 |
+| `summary` | 판결요지 | **검색의 핵심** (짧고 요점 정리됨) |
+| `ref_articles` | 참조조문 | 판례 ↔ 조문 연결 |
+| `full_text` | 판례 전문 | 필요 시 청크로 나눠 검색 |
+| `domains` | 수집된 분야 (여러 개 가능) | 질문 분류 후 해당 분야만 검색 |
+| `matched` | 어떤 키워드·참조법령으로 수집됐는지 | 데이터 품질 점검 |
+
+> 하급심 판례는 판시사항·판결요지가 비어 있는 경우가 많습니다. 이 경우 `full_text`를 청크로 잘라 씁니다.
+
+## 4. 수집 범위 바꾸기
+
+`config.py`의 `DOMAINS`에 분야를 추가하거나 고치면 됩니다.
+
+```python
+"반려동물": {
+    "laws": ["동물보호법"],              # 수집할 법령 (law.go.kr 표기 그대로)
+    "ref_laws": ["동물보호법"],          # 이 법을 참조조문으로 인용한 판례
+    "keywords": ["개물림", "맹견"],      # 본문에 이 키워드가 들어간 판례
+    "supreme_only": False,              # True = 대법원 판례만
+},
+```
+
+- **형법·민법은 `ref_laws`에 넣지 마세요.** 이 법을 인용한 판례가 수만 건이라 분야와 무관한 판례가 섞입니다. 대신 `keywords`로 좁히세요.
+- 결과가 너무 많은 키워드(형사 사건 등)는 `supreme_only: True`로 대법원 판례만 받으면 용량과 품질이 같이 좋아집니다.
+- `MAX_PREC_PER_QUERY`: 검색 조건 하나당 최대 건수 (기본 500)
+
+## 5. 문제 해결
+
+| 증상 | 원인·조치 |
+|---|---|
+| `JSON이 아닌 응답: 사용자 정보 검증에 실패...` | OC 오타, 미승인, 또는 **등록 IP와 현재 IP 불일치** |
+| `'○○' 법령을 찾지 못함` | config.py의 법령명이 정식 명칭과 다름 (띄어쓰기는 무시됨) |
+| `본문을 받지 못한 판례 N건` | 국세청 등 일부 출처는 HTML로만 제공 → 자동 제외 |
+| 수집 도중 연결 끊김 | 다시 실행하면 이어받음. 반복되면 `REQUEST_INTERVAL`을 늘리세요 |
+
+## 출처 표기
+
+법령·판례 데이터 출처: 법제처 국가법령정보센터 (공공저작물). 서비스 화면에 출처를 표기하세요.
