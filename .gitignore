@@ -15,3 +15,6 @@ __pycache__/
 *.bin
 *.safetensors
 *.pt
+
+# 개인 편집기 설정
+.vscode/
