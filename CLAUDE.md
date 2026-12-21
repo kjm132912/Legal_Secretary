@@ -9,15 +9,17 @@ AI 미니 프로젝트로 진행 중.
 - [x] 법령·판례 수집 스크립트 작성 (가짜 응답으로만 테스트함)
 - [x] OC 인증값 발급 후 실제 API로 수집 (법령 21개·조문 2,708개, 판례 12,147건)
 - [x] 실제 응답 구조 확인 후 파서 보정 (날짜·법원명 통일, 중복·빈 조문 제거, `collect.py build`)
-- [ ] 검색 (임베딩 + BM25 하이브리드) ← **다음 작업**
-- [ ] 답변 생성 (클라우드 LLM API) + 인용 검증
+- [x] 검색 (임베딩 + BM25 하이브리드) + 튜닝 (데모 질문 기준점 `docs/baseline/` 대비)
+- [ ] 답변 생성 (Gemini API) + 질문 재작성 + 인용 검증 ← **다음 작업**
 - [ ] Streamlit 화면
 - [ ] 평가용 질문셋으로 성능 측정
 
 ## 핵심 결정 사항 (바꾸기 전에 먼저 물어볼 것)
-- **답변 생성은 클라우드 LLM API로.** (2026-12-15 변경: 로컬 LLM → 클라우드 API. 로컬 GPU가 3GB라 7B급 모델 구동이 어려움)
-  테스트는 무료 모델 API로 해도 된다. 제공사·모델은 미정. API 키는 환경변수로만 다룬다.
-- **검색:** 한국어 문장 임베딩(KR-SBERT / KoSimCSE) + 벡터 DB(FAISS 또는 Chroma) + BM25를 섞은 하이브리드.
+- **답변 생성은 Gemini API로.** (2026-12-15 로컬 LLM → 클라우드 API, 2026-12-18 제공사 Gemini 확정)
+  - SDK `google-genai`, `generate_content` + pydantic JSON 스키마. 키는 환경변수 `GEMINI_API_KEY`로만 다룬다.
+  - 무료 티어로 개발하고 가상 질문만 쓴다. **사용자 지시 없이 유료 전환 금지.**
+  - 모델은 미정. `config.py`에 재작성용·답변용 모델명을 따로 둔다.
+- **검색:** 한국어 문장 임베딩(KR-SBERT `snunlp/KR-SBERT-V40K-klueNLI-augSTS`) + FAISS + BM25(kiwipiepy 형태소)를 RRF로 섞은 하이브리드.
 - **답변은 검색된 근거만 사용.** 답변에 나온 사건번호·조문이 검색 결과에 실제로 있는지 코드로 검증하고, 없으면 해당 문장을 제거한다. 이게 이 프로젝트의 핵심 차별점.
 - **법률 자문이 아닌 정보 제공.** 답변에 고지문을 넣고, 승소 가능성 같은 개별 판단은 하지 않는다.
 - **판례 검색은 판결요지 중심.** 하급심처럼 요지가 없는 판례는 전문을 문단 단위로 잘라 쓴다.
@@ -31,11 +33,19 @@ AI 미니 프로젝트로 진행 중.
 
 ### 파일 구조
 ```
-config.py        # 분야별 수집 대상 설정
+config.py        # 분야별 수집 대상 + 청크·검색 설정
 lawapi.py        # API 클라이언트 + 응답 파서 (네트워크와 파싱 분리)
-collect.py       # 수집 CLI: check / domains / laws / precs / all / stats, -d 분야, --refresh
+collect.py       # 수집 CLI: check / domains / laws / precs / all / build / stats, -d 분야, --refresh
+chunker.py       # 판례·조문 → 검색용 청크 (순수 로직)
+index.py         # 색인 생성: data/processed → data/index/{law,prec}/ (FAISS + BM25 토큰)
+search.py        # 하이브리드 검색 (임베딩 + BM25 → RRF, 전문 가중치·중복 제거·참조조문 보강)
+demo_search.py   # 데모 질문 6개 검색 결과 저장 (개선 전후 비교용)
+tests/           # pytest (API는 mock)
+docs/개발기록.md  # 처음 작성한 코드를 고친 내역 (기획서·발표용)
+docs/baseline/   # 데모 질문 검색 결과 기준점 (before / after)
 data/raw/        # API 원본 캐시 — 수정·삭제 금지 (재수집에 시간이 오래 걸림)
 data/processed/  # RAG 입력: law_articles.jsonl, precedents.jsonl
+data/index/      # 검색 색인 (판례 청크 166,931, 조문 청크 4,430). 판례 임베딩 GPU 약 35분
 ```
 
 ### 주요 스키마
@@ -43,14 +53,12 @@ data/processed/  # RAG 입력: law_articles.jsonl, precedents.jsonl
 - `precedents.jsonl`: id, case_name, case_no, date, court, case_type, judgment_type,
   holding(판시사항), summary(판결요지), ref_articles, ref_precedents, full_text, domains, matched
 
-### 아직 확인 안 된 것
-- 실제 API의 JSON 구조. 공식 가이드를 보고 작성했지만 실제 응답으로 검증하지 않았다.
-  특히 법령 본문의 `조문단위`/`항`/`호`는 1건이면 dict, 여러 건이면 list로 오는 경우가 있어서
-  `as_list()`로 처리 중이다. 첫 수집 후 `data/raw/`의 원본을 열어 파서를 보정할 것.
-
 ## 개발 환경
 - Windows + PowerShell, VS Code
 - conda 환경: `bucheon` (`conda activate bucheon`)
+  - Claude Code 셸에서는 `conda`가 잡히지 않으므로 `C:\Users\Woori\anaconda3\envs\bucheon\python.exe`를 직접 실행한다.
+    패키지 설치도 `python.exe -m pip`로 한다.
+- PyTorch: `torch 2.14.1+cu126` (GTX 1060 3GB)
 - 환경변수 설정: `$env:LAW_OC="..."` (PowerShell 문법. `export`는 쓰지 말 것)
 - 명령어 예시는 PowerShell 기준으로 쓸 것
 
@@ -85,6 +93,11 @@ data/processed/  # RAG 입력: law_articles.jsonl, precedents.jsonl
 - 판례번호·조문을 기억으로 지어내기. 예시가 필요하면 수집된 데이터에서 가져온다.
 - LLM API 키를 코드, 로그, 커밋에 넣기
 - 사용자 확인 없이 유료 LLM API를 대량 호출하기 (평가셋 전체 실행 등은 먼저 비용을 알리고 묻는다)
+
+## 개발기록
+- 처음 작성한 코드를 이후 고치면 `docs/개발기록.md`에 1건 = 1항목으로 추가한다 (지시 없어도).
+  형식: 맥락/문제 · 대안 · 선택과 근거 · 효과(가능하면 수치, 전후 비교). 설계 결정만 바뀐 것은 제외.
+- 검색을 바꾸면 `python demo_search.py docs/baseline/<이름>`으로 기준점과 비교한다.
 
 ## Git
 - 커밋은 기능 단위로 작게 나누고, 메시지는 한국어로 `[분류] 내용` 형식으로 쓴다.

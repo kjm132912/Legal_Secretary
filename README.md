@@ -1,7 +1,10 @@
-# 생활 법률 판례·법령 데이터 수집기
+# 판례비서 — 생활 법률 판례·법령 검색
 
-국가법령정보 공동활용 Open API(open.law.go.kr)에서 **생활 분쟁 분야별 법령 조문과 판례**를 내려받아,
-RAG 검색에 바로 쓸 수 있는 JSONL 파일로 정리합니다.
+국가법령정보 공동활용 Open API(open.law.go.kr)에서 **생활 분쟁 분야별 법령 조문과 판례**를 내려받아
+JSONL로 정리하고, 일상 문장으로 비슷한 판례와 관련 조문을 찾는 하이브리드 검색(임베딩 + BM25)을 제공합니다.
+
+> 수집 데이터와 검색 색인(`data/`, 약 1.7GB)은 저장소에 포함하지 않습니다.
+> 아래 1 → 2 → 3 순서대로 직접 만들어야 합니다 (수집 1~2시간 + 색인 GPU 기준 약 35분).
 
 기본 분야: 임대차 · 폭행·시비 · 명예훼손·온라인 · 지인 간 돈거래 · 중고거래·사기 · 임금·근로 · 이웃·생활 · 교통사고
 
@@ -30,13 +33,27 @@ python collect.py all -d 임대차     # 한 분야만 먼저 받아보기 (추�
 python collect.py all              # 전체 분야 (판례 수천~1만여 건, 1~2시간)
 python collect.py stats            # 분야별·법원별 수집 현황
 python collect.py laws --refresh   # 법 개정 반영해 법령 다시 받기
+python collect.py build            # API 호출 없이 data/raw/ 원본만으로 processed 다시 만들기 (파서 수정 후)
 ```
 
 `-d`는 여러 번 쓸 수 있습니다: `python collect.py precs -d "지인 간 돈거래" -d 폭행·시비`
 
 중간에 끊겨도 **다시 실행하면 받은 것은 건너뛰고 이어서** 받습니다. 분야를 나눠 여러 번 받아도 결과 파일에 누적됩니다.
 
-## 3. 결과물
+## 3. 검색 색인 만들기와 검색
+
+색인 생성과 검색에는 PyTorch가 필요합니다. GPU(CUDA)를 쓰려면 `requirements.txt` 주석대로 CUDA 빌드를 먼저 설치하세요.
+GPU가 없으면 `config.py`의 `EMBED_DEVICE`를 `"cpu"`로 바꿉니다 (판례 임베딩이 훨씬 오래 걸립니다).
+
+```bash
+python index.py --only law     # 조문 색인만 (1분 이내, 동작 확인용)
+python index.py                # 조문·판례 모두 (판례 임베딩은 GTX 1060 기준 약 35분, 끊겨도 이어서 계산)
+
+python search.py "전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요"
+python search.py "층간소음 때문에 윗집에 항의하다 다퉜어요" -d 이웃·생활 -d 폭행·시비
+```
+
+## 4. 결과물
 
 ```
 data/
@@ -44,9 +61,10 @@ data/
 │  ├─ laws/<법령명>.json
 │  ├─ prec_index.jsonl          # 판례 목록
 │  └─ prec/<판례일련번호>.json
-└─ processed/                   # ← RAG에서 쓰는 파일
-   ├─ law_articles.jsonl        # 조문 1개 = 1줄
-   └─ precedents.jsonl          # 판례 1건 = 1줄
+├─ processed/                   # ← RAG에서 쓰는 파일
+│  ├─ law_articles.jsonl        # 조문 1개 = 1줄
+│  └─ precedents.jsonl          # 판례 1건 = 1줄
+└─ index/{law,prec}/            # 검색 색인 (python index.py 로 생성)
 ```
 
 **law_articles.jsonl** 한 줄 예시
@@ -70,7 +88,7 @@ data/
 
 > 하급심 판례는 판시사항·판결요지가 비어 있는 경우가 많습니다. 이 경우 `full_text`를 청크로 잘라 씁니다.
 
-## 4. 수집 범위 바꾸기
+## 5. 수집 범위 바꾸기
 
 `config.py`의 `DOMAINS`에 분야를 추가하거나 고치면 됩니다.
 
@@ -85,9 +103,9 @@ data/
 
 - **형법·민법은 `ref_laws`에 넣지 마세요.** 이 법을 인용한 판례가 수만 건이라 분야와 무관한 판례가 섞입니다. 대신 `keywords`로 좁히세요.
 - 결과가 너무 많은 키워드(형사 사건 등)는 `supreme_only: True`로 대법원 판례만 받으면 용량과 품질이 같이 좋아집니다.
-- `MAX_PREC_PER_QUERY`: 검색 조건 하나당 최대 건수 (기본 500)
+- `MAX_PREC_PER_QUERY`: 검색 조건 하나당 최대 건수 (기본 5000)
 
-## 5. 문제 해결
+## 6. 문제 해결
 
 | 증상 | 원인·조치 |
 |---|---|
