@@ -10,9 +10,11 @@ AI 미니 프로젝트로 진행 중.
 - [x] OC 인증값 발급 후 실제 API로 수집 (법령 21개·조문 2,708개, 판례 12,147건)
 - [x] 실제 응답 구조 확인 후 파서 보정 (날짜·법원명 통일, 중복·빈 조문 제거, `collect.py build`)
 - [x] 검색 (임베딩 + BM25 하이브리드) + 튜닝 (데모 질문 기준점 `docs/baseline/` 대비)
-- [ ] 답변 생성 (Gemini API) + 질문 재작성 + 인용 검증 ← **다음 작업**
-- [ ] Streamlit 화면
-- [ ] 평가용 질문셋으로 성능 측정
+- [x] 답변 생성 + 질문 재작성(Groq qwen3.8-27b) + 인용 검증 — 답변 모델은 미정 (Claude API 비교 후 확정)
+- [x] Streamlit 화면 (`app.py`, 사이드바에서 답변 모델 선택)
+- [x] 평가 질문셋 40문항으로 1차 측정 (`eval/results.md`)
+- [ ] Claude API 비교 → 답변 모델 확정, 조문 검색 개선(쌍방폭행 등) ← **다음 작업**
+- [ ] 1차 기획서 (사용자가 화면을 써 본 뒤)
 
 ## 핵심 결정 사항 (바꾸기 전에 먼저 물어볼 것)
 - **답변 생성은 Gemini API로.** (2026-12-15 로컬 LLM → 클라우드 API, 2026-12-18 제공사 Gemini 확정)
@@ -40,6 +42,12 @@ chunker.py       # 판례·조문 → 검색용 청크 (순수 로직)
 index.py         # 색인 생성: data/processed → data/index/{law,prec}/ (FAISS + BM25 토큰)
 search.py        # 하이브리드 검색 (임베딩 + BM25 → RRF, 전문 가중치·중복 제거·참조조문 보강)
 demo_search.py   # 데모 질문 6개 검색 결과 저장 (개선 전후 비교용)
+llm.py           # LLM 호출: "groq:" 접두사 = Groq, 없으면 Gemini. JSON 스키마, 재시도, 토큰 기록
+answer.py        # 재작성 → 검색 → 답변 → [판례N]/[조문N] 치환 + 인용 검증 (CLI)
+app.py           # Streamlit 화면
+evaluate.py      # 평가 질문셋 측정 (① 검색 ② 재작성+검색 ③ 답변, 이어받기)
+compare_rewrite.py, compare_answer.py  # 모델 비교 (데모 질문)
+eval/            # 평가 질문셋(questions.jsonl/md, 정답 기준 포함)과 결과(results.*)
 tests/           # pytest (API는 mock)
 docs/개발기록.md  # 처음 작성한 코드를 고친 내역 (기획서·발표용)
 docs/baseline/   # 데모 질문 검색 결과 기준점 (before / after)
