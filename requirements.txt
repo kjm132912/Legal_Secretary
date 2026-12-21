@@ -9,3 +9,7 @@ sentence-transformers>=3.0
 faiss-cpu>=1.8
 rank-bm25>=0.2.2
 kiwipiepy>=0.18
+
+# 답변 생성 (Gemini)
+google-genai>=1.0
+

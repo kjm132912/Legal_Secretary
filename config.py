@@ -6,7 +6,6 @@
   keywords  : 판례 '본문'에 이 키워드가 들어간 판례 수집
   supreme_only : True면 대법원 판례만 (키워드가 넓어 결과가 너무 많을 때 품질·용량 조절용)
 """
-
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -102,3 +101,13 @@ EXCLUDE_CASE_TYPES = ("세무", "특허", "일반행정")
 # 청크 종류별 RRF 점수 배율. 전문 청크(증인 진술 등)가 구어체 질문에 과하게 잡혀 낮춤 (데모 질문으로 확인)
 SECTION_WEIGHT = {"full_text": 0.4}
 REF_BOOST_TOP_PREC = 5    # 상위 판례 몇 건의 참조조문을 조문 검색 순위에 더할지
+
+
+# ── 답변 생성 (LLM) ───────────────────────────────────
+# 모델 이름: "groq:" 접두사 = Groq(GROQ_API_KEY), 없으면 Gemini(GEMINI_API_KEY). 키는 .env
+# Gemini 무료/유료는 키가 속한 Google 프로젝트의 결제 연결로 정해진다
+REWRITE_MODEL = "groq:qwen/qwen3.8-27b"   # 질문 재작성 + 분야 분류 (2026-12-21 비교 후 선택: docs/baseline/rewrite.md)
+ANSWER_MODEL = "gemini-4-hydrogen"       # 답변 생성 (미정, 비교 중)
+LLM_RETRIES = 3                       # 429·5xx 응답 재시도 횟수
+DISCLAIMER = ("※ 이 답변은 검색된 판례·법령을 바탕으로 한 일반적인 정보이며 법률 자문이 아닙니다. "
+              "실제 사건은 변호사나 대한법률구조공단(국번 없이 132) 등 전문가와 상담하세요.")

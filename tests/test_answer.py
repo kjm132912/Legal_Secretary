@@ -1,0 +1,105 @@
+"""답변 순수 로직 테스트 (LLM·색인 없이)."""
+from __future__ import annotations
+
+from answer import (allowed_citations, assemble, build_sources, clean_section, find_bad_citations,
+                    split_sentences, substitute_tags)
+
+PRECS = [
+    {"case_no": "2010다95062", "court": "대법원", "date": "2011.03.10", "case_name": "임차보증금등반환",
+     "chunks": [{"section": "summary", "text": "임대차 종료 후 보증금 반환 의무가 있다."}]},
+    {"case_no": "2016다244224, 244231", "court": "대법원", "date": "2017.03.22", "case_name": "임대보증금반환",
+     "chunks": [{"section": "holding", "text": "동시이행 관계"}]},
+]
+LAWS = [
+    {"citation": "주택임대차보호법 제4조", "title": "임대차기간 등",
+     "chunks": [{"section": "article", "text": "제4조(임대차기간 등) ① ..."}]},
+    {"citation": "상가건물 임대차보호법 제10조", "title": "계약갱신 요구 등",
+     "chunks": [{"section": "article", "text": "제10조 ..."}]},
+]
+
+
+def test_build_sources_numbers_each_doc() -> None:
+    text = build_sources(PRECS, LAWS)
+    assert "[판례1] 대법원 2011.03.10 2010다95062 임차보증금등반환" in text
+    assert "[판례2]" in text and "[조문1] 주택임대차보호법 제4조(임대차기간 등)" in text
+    assert "임대차 종료 후 보증금 반환 의무가 있다." in text
+
+
+def test_substitute_tags() -> None:
+    out, bad = substitute_tags("보증금을 돌려받을 수 있습니다[판례1][조문1]. 근거 없음[판례9].", PRECS, LAWS)
+    assert "(대법원 2010다95062)" in out and "(주택임대차보호법 제4조)" in out
+    assert bad == ["[판례9]"]
+    assert "[판례9]" in out          # 범위 밖 태그는 남겨서 문장 제거 단계에서 걸리게 한다
+
+
+def test_split_sentences() -> None:
+    assert split_sentences("첫 문장입니다. 둘째예요! 셋째") == ["첫 문장입니다.", "둘째예요!", "셋째"]
+
+
+def test_find_bad_citations() -> None:
+    allowed = allowed_citations(PRECS, LAWS)
+    ok = "대법원 2010다95062 판결과 주택임대차보호법 제4조, 상가건물 임대차보호법 제10조를 보면"
+    assert find_bad_citations(ok, allowed) == []
+    assert find_bad_citations("2016다244224 판결", allowed) == []            # 병합 사건번호의 첫 번호
+    assert find_bad_citations("대법원 2099다12345 판결", allowed) == ["2099다12345"]
+    assert find_bad_citations("민법 제750조에 따라", allowed) == ["민법 제750조"]
+    # '임대차보호법 제4조'만 쓰면 '주택임대차보호법 제4조'와 구분이 안 되지만, 허용 목록 중 하나와 정확히 맞아야 통과
+    assert find_bad_citations("주택임대차보호법 제10조", allowed) == ["주택임대차보호법 제10조"]
+    assert find_bad_citations("[판례9] 참고", allowed) == ["[판례9]"]
+
+
+def test_clean_section_removes_bad_sentences() -> None:
+    allowed = allowed_citations(PRECS, LAWS)
+    text = "보증금 반환을 요구할 수 있습니다 (대법원 2010다95062). 민법 제999조도 적용됩니다.\n- 내용증명을 보내세요."
+    out, removed = clean_section(text, allowed)
+    assert out == "보증금 반환을 요구할 수 있습니다 (대법원 2010다95062).\n- 내용증명을 보내세요."
+    assert removed == ["민법 제999조도 적용됩니다."]
+
+
+def test_assemble_adds_headers_and_disclaimer() -> None:
+    md = assemble({"situation": "가", "laws": "나", "precedents": "다", "considerations": "라"}, "고지문")
+    assert md.index("## 상황 정리") < md.index("## 관련 조문") < md.index("## 비슷한 판례") < md.index("## 고려할 점")
+    assert md.rstrip().endswith("고지문")
+
+
+def test_run_pipeline_with_fakes() -> None:
+    from answer import run
+    from llm import Answer, Rewrite
+
+    class FakeLLM:
+        def rewrite(self, q):
+            return Rewrite(query="임대차보증금 반환", domains=["임대차"])
+
+        def answer(self, q, sources, model):
+            assert "[판례1]" in sources
+            return Answer(situation="보증금 문제입니다.",
+                          laws="임대차는 기간이 끝나도 보증금을 돌려받을 때까지 유지됩니다[조문1]. 민법 제999조도 있습니다.",
+                          precedents="보증금 반환 의무가 인정됐습니다[판례1].",
+                          considerations="계약서를 준비하세요.")
+
+    class FakeSearcher:
+        def search_many(self, queries):
+            assert queries == [("질문", None), ("임대차보증금 반환", ["임대차"])]
+            return {"precedents": PRECS, "laws": LAWS}
+
+    out = run("질문", FakeSearcher(), FakeLLM())
+    assert "(주택임대차보호법 제4조)" in out["markdown"] and "(대법원 2010다95062)" in out["markdown"]
+    assert "제999조" not in out["markdown"]
+    assert out["removed"] == ["민법 제999조도 있습니다."]
+    assert "법률 자문이 아닙니다" in out["markdown"]
+
+
+def test_split_keeps_trailing_citation_with_sentence() -> None:
+    line = "보증금으로 봅니다. (주택임대차보호법 제4조) 상가도 같습니다. (대법원 2010다95062) (주택임대차보호법 제4조) 끝"
+    assert split_sentences(line) == ["보증금으로 봅니다. (주택임대차보호법 제4조)",
+                                     "상가도 같습니다. (대법원 2010다95062) (주택임대차보호법 제4조)", "끝"]
+    assert split_sentences("2011. 3. 10. 선고된 판결입니다.") == ["2011. 3. 10. 선고된 판결입니다."]
+
+
+def test_clean_section_removes_sentence_owning_bad_tag_and_breaks_lines() -> None:
+    allowed = allowed_citations(PRECS, LAWS)
+    out, removed = clean_section("첫 문장입니다. [판례9] 둘째 문장입니다. (대법원 2010다95062)", allowed)
+    assert removed == ["첫 문장입니다. [판례9]"]
+    assert out == "둘째 문장입니다. (대법원 2010다95062)"
+    out, _ = clean_section("가입니다. (주택임대차보호법 제4조) 나입니다.", allowed)
+    assert out == "가입니다. (주택임대차보호법 제4조)  \n나입니다."      # 문장마다 줄바꿈 (마크다운 강제 줄바꿈)
