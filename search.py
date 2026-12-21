@@ -205,7 +205,7 @@ class Searcher:
         # 상위 판례가 인용한 조문을 조문 검색의 순위 목록으로 하나 더한다
         top_ids = [d["doc_id"] for d in precs[:config.REF_BOOST_TOP_PREC]]
         law_rankings = self._rankings(self.law, qs)
-        law_rankings.append(ref_ranking(top_ids, self.prec_refs, self.law_first_chunk))
+        law_rankings += [ref_ranking(top_ids, self.prec_refs, self.law_first_chunk)] * config.REF_BOOST_WEIGHT
         laws = self._rank_docs(self.law, law_rankings, domains, k_law)
         return {"precedents": precs, "laws": laws}
 
