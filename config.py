@@ -108,6 +108,9 @@ REF_BOOST_TOP_PREC = 5    # 상위 판례 몇 건의 참조조문을 조문 검�
 # Gemini 무료/유료는 키가 속한 Google 프로젝트의 결제 연결로 정해진다
 REWRITE_MODEL = "groq:qwen/qwen3.8-27b"   # 질문 재작성 + 분야 분류 (2026-12-21 비교 후 선택: docs/baseline/rewrite.md)
 ANSWER_MODEL = "gemini-4-hydrogen"       # 답변 생성 (미정, 비교 중)
+# 화면에서 고를 수 있는 답변 모델 (2026-12-21 비교: docs/baseline/answer.md)
+ANSWER_MODEL_CHOICES = ["gemini-4-hydrogen", "gemini-3.5-flash", "groq:qwen/qwen3.8-27b"]
+PRIVACY_NOTICE = "이름·주민등록번호·전화번호·주소·계좌번호 같은 개인정보는 입력하지 마세요. 질문은 외부 AI 서비스로 전송됩니다."
 LLM_RETRIES = 3                       # 429·5xx 응답 재시도 횟수
 DISCLAIMER = ("※ 이 답변은 검색된 판례·법령을 바탕으로 한 일반적인 정보이며 법률 자문이 아닙니다. "
               "실제 사건은 변호사나 대한법률구조공단(국번 없이 132) 등 전문가와 상담하세요.")

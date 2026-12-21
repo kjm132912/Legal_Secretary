@@ -13,3 +13,5 @@ kiwipiepy>=0.18
 # 답변 생성 (Gemini)
 google-genai>=1.0
 
+# 화면
+streamlit>=1.30
