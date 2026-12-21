@@ -21,6 +21,7 @@ Domain = Literal[tuple(config.DOMAINS)]  # type: ignore[valid-type]
 class Rewrite(BaseModel):
     query: str = Field(description="판례·법령 검색용으로 바꾼 문장. 법률 용어 포함")
     domains: list[Domain] = Field(description="관련 분야 1~2개")
+    terms: list[str] = Field(default_factory=list, description="죄명·법률 제도명 2~4개 (조문 검색용)")
 
 
 class Answer(BaseModel):
@@ -34,6 +35,8 @@ REWRITE_SYSTEM = f"""너는 한국 법률 검색 도우미다. 일반인이 쓴 
 - query: 질문의 사실관계를 유지하면서 법률 용어(예: 임대차보증금 반환, 정당방위, 명예훼손, 임금체불)를 넣은 한두 문장.
   질문에 없는 사실을 지어내지 않는다.
 - domains: 다음 중 관련 분야 1~2개. {", ".join(config.DOMAINS)}
+- terms: 이 상황에 해당할 수 있는 죄명·법률 제도 이름 2~4개 (예: 폭행죄, 정당방위, 하자담보책임, 이행불능, 재물손괴죄).
+  조문 번호는 쓰지 않는다.
 """
 
 ANSWER_SYSTEM = """너는 일반인에게 판례와 법령을 쉽게 설명하는 도우미다. 아래 규칙을 반드시 지킨다.

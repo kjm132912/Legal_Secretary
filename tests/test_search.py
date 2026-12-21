@@ -73,3 +73,31 @@ def test_ref_ranking() -> None:
     first_chunk = {"민법 제750조": 10, "민법 제751조": 11, "형법 제260조": 12}
     # 751조는 두 판례가 인용 → 1등. 같은 횟수면 먼저 나온 순서. 색인에 없는 조문은 제외
     assert ref_ranking(["P1", "P2", "P3"], refs, first_chunk) == [11, 10, 12]
+
+
+class _FakeSub:
+    """rank()에 들어온 BM25 토큰을 기록하는 가짜 색인 (청크 1개)."""
+    def __init__(self):
+        self.chunks = [{"doc_id": "d", "section": "article", "text": "t", "citation": "형법 제260조",
+                        "case_type": None, "domains": ["폭행·시비"]}]
+        self.seen: list[list[str]] = []
+
+    def rank(self, qvec, qtoks, n):
+        self.seen.append(qtoks)
+        return [[0], [0]]
+
+
+def test_law_terms_go_to_law_index_only(monkeypatch) -> None:
+    import numpy as np
+    import search
+    monkeypatch.setattr(search, "get_model", lambda: type("M", (), {
+        "encode": staticmethod(lambda texts, normalize_embeddings: np.zeros((len(texts), 2)))})())
+    monkeypatch.setattr(search, "tokenize", lambda q: [q])
+    s = search.Searcher.__new__(search.Searcher)
+    s.prec, s.law, s.prec_refs, s.law_first_chunk = _FakeSub(), _FakeSub(), {}, {}
+    s.search_many([("원문", None), ("재작성", ["폭행·시비"])], law_terms=["폭행죄", "정당방위"])
+    assert s.prec.seen == [["원문"], ["재작성"]]
+    assert s.law.seen == [["원문"], ["재작성"], ["폭행죄, 정당방위"]]
+    s.law.seen.clear()
+    s.search_many([("원문", None)])                       # 용어가 없으면 조문 질문도 더하지 않는다
+    assert s.law.seen == [["원문"]]

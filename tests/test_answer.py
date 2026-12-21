@@ -68,7 +68,7 @@ def test_run_pipeline_with_fakes() -> None:
 
     class FakeLLM:
         def rewrite(self, q):
-            return Rewrite(query="임대차보증금 반환", domains=["임대차"])
+            return Rewrite(query="임대차보증금 반환", domains=["임대차"], terms=["임대차보증금 반환"])
 
         def answer(self, q, sources, model):
             assert "[판례1]" in sources
@@ -78,8 +78,9 @@ def test_run_pipeline_with_fakes() -> None:
                           considerations="계약서를 준비하세요.")
 
     class FakeSearcher:
-        def search_many(self, queries):
+        def search_many(self, queries, law_terms=()):
             assert queries == [("질문", None), ("임대차보증금 반환", ["임대차"])]
+            assert law_terms == ["임대차보증금 반환"]
             return {"precedents": PRECS, "laws": LAWS}
 
     out = run("질문", FakeSearcher(), FakeLLM())

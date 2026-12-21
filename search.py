@@ -196,15 +196,19 @@ class Searcher:
 
     def search_many(self, queries: list[tuple[str, list[str] | None]],
                     k_prec: int = config.TOP_K_PREC, k_law: int = config.TOP_K_LAW,
-                    domains: list[str] | None = None) -> dict[str, list[dict]]:
+                    domains: list[str] | None = None, law_terms: Iterable[str] = ()) -> dict[str, list[dict]]:
         """여러 질문(예: 원문 × 전체 분야, 재작성 × 분류 분야)의 순위를 RRF로 합친다.
-        domains: 합친 뒤 결과 전체에 거는 분야 필터 (질문별 분야와 별개)"""
-        vecs = get_model().encode([q for q, _ in queries], normalize_embeddings=True).astype("float32")
+        domains: 합친 뒤 결과 전체에 거는 분야 필터 (질문별 분야와 별개)
+        law_terms: 죄명·제도명(예: 폭행죄, 정당방위). 한 질문으로 묶어 조문 검색에만, 분야 필터 없이 더한다"""
+        law_q = ", ".join(law_terms)
+        texts = [q for q, _ in queries] + ([law_q] if law_q else [])
+        vecs = get_model().encode(texts, normalize_embeddings=True).astype("float32")
         qs = [(vecs[i:i + 1], tokenize(q), d) for i, (q, d) in enumerate(queries)]
+        law_qs = qs + ([(vecs[-1:], tokenize(law_q), None)] if law_q else [])
         precs = self._rank_docs(self.prec, self._rankings(self.prec, qs), domains, k_prec)
         # 상위 판례가 인용한 조문을 조문 검색의 순위 목록으로 하나 더한다
         top_ids = [d["doc_id"] for d in precs[:config.REF_BOOST_TOP_PREC]]
-        law_rankings = self._rankings(self.law, qs)
+        law_rankings = self._rankings(self.law, law_qs)
         law_rankings += [ref_ranking(top_ids, self.prec_refs, self.law_first_chunk)] * config.REF_BOOST_WEIGHT
         laws = self._rank_docs(self.law, law_rankings, domains, k_law)
         return {"precedents": precs, "laws": laws}

@@ -63,6 +63,7 @@ def main() -> None:
     with st.expander("🔎 검색에 쓴 질문"):
         st.write(f"재작성: {rw.query}")
         st.write(f"분류 분야: {', '.join(rw.domains)}")
+        st.write(f"법률 용어(조문 검색용): {', '.join(rw.terms)}")
     with st.expander(f"📚 근거 자료 (판례 {len(out['precedents'])}건, 조문 {len(out['laws'])}개)"):
         show_sources(out["precedents"], out["laws"])
     with st.expander(f"🧹 인용 검증으로 지운 문장 ({len(out['removed'])}개)"):

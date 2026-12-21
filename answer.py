@@ -107,7 +107,7 @@ def assemble(sections: dict[str, str], disclaimer: str) -> str:
 # ── 파이프라인 ────────────────────────────────────────
 def run(question: str, searcher: Any, llm: Any, answer_model: str = config.ANSWER_MODEL) -> dict:
     rw = llm.rewrite(question)
-    res = searcher.search_many([(question, None), (rw.query, rw.domains)])
+    res = searcher.search_many([(question, None), (rw.query, rw.domains)], law_terms=rw.terms)
     precs, laws = res["precedents"], res["laws"]
     ans = llm.answer(question, build_sources(precs, laws), model=answer_model)
 
@@ -134,7 +134,8 @@ def main() -> None:
     from search import Searcher
     llm = LLM()
     out = run(args.question, Searcher(), llm)
-    print(f"\n🔎 재작성: {out['rewrite'].query}  (분야: {', '.join(out['rewrite'].domains)})")
+    print(f"\n🔎 재작성: {out['rewrite'].query}  (분야: {', '.join(out['rewrite'].domains)}, "
+          f"법률 용어: {', '.join(out['rewrite'].terms)})")
     print("📚 판례: " + ", ".join(p["case_no"] for p in out["precedents"]))
     print("📘 조문: " + ", ".join(l["citation"] for l in out["laws"]))
     print("\n" + out["markdown"])

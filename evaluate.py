@@ -92,9 +92,9 @@ def main() -> None:
         if key not in done:
             try:
                 rw = llm.rewrite(q["question"])
-                res = s.search_many([(q["question"], None), (rw.query, rw.domains)])
+                res = s.search_many([(q["question"], None), (rw.query, rw.domains)], law_terms=rw.terms)
                 save({"stage": "rewrite", "model": config.REWRITE_MODEL, **base, "rewrite": rw.query,
-                      "domains": rw.domains, "domain_ok": q["domain"] in rw.domains, **llm.usage[-1],
+                      "domains": rw.domains, "terms": rw.terms, "domain_ok": q["domain"] in rw.domains, **llm.usage[-1],
                       **search_row(res, q)})
             except Exception as e:
                 print(f"❌ ② {q['id']} {type(e).__name__}: {str(e)[:150]}")
@@ -106,7 +106,8 @@ def main() -> None:
         todo = [m for m in args.answer_model if ("answer", m, q["id"]) not in done]
         if not todo:
             continue
-        res = s.search_many([(q["question"], None), (rw_row["rewrite"], rw_row["domains"])])
+        res = s.search_many([(q["question"], None), (rw_row["rewrite"], rw_row["domains"])],
+                            law_terms=rw_row.get("terms", []))
         precs, laws = res["precedents"], res["laws"]
         sources, allowed = build_sources(precs, laws), allowed_citations(precs, laws)
         for m in todo:

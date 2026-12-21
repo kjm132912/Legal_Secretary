@@ -110,3 +110,13 @@ def test_groq_missing_key(monkeypatch) -> None:
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with pytest.raises(RuntimeError):
         LLM(http=FakeHTTP([])).rewrite("q", model="groq:m")
+
+
+def test_groq_parses_terms_and_defaults_empty(monkeypatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    body = {"query": "쌍방폭행", "domains": ["폭행·시비"], "terms": ["폭행죄", "정당방위"]}
+    http = FakeHTTP([(200, _groq_body(json.dumps(body))),
+                     (200, _groq_body(json.dumps({"query": "q", "domains": ["임대차"]})))])
+    g = LLM(http=http)
+    assert g.rewrite("맞아서 밀쳤어요", model="groq:m").terms == ["폭행죄", "정당방위"]
+    assert g.rewrite("q", model="groq:m").terms == []      # terms가 없는 응답도 받아들인다
