@@ -120,3 +120,58 @@ def test_groq_parses_terms_and_defaults_empty(monkeypatch) -> None:
     g = LLM(http=http)
     assert g.rewrite("맞아서 밀쳤어요", model="groq:m").terms == ["폭행죄", "정당방위"]
     assert g.rewrite("q", model="groq:m").terms == []      # terms가 없는 응답도 받아들인다
+
+
+class FakeClaude:
+    """anthropic 클라이언트 흉내: beta.messages.parse 호출을 기록하고 정해진 결과를 돌려준다."""
+    def __init__(self, results):
+        self.results, self.calls = list(results), []
+        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self.parse))
+
+    def parse(self, **kw):
+        self.calls.append(kw)
+        r = self.results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def _claude_response(parsed, stop_reason="end_turn"):
+    return SimpleNamespace(parsed_output=parsed, stop_reason=stop_reason, stop_details=None,
+                           usage=SimpleNamespace(input_tokens=120, output_tokens=40))
+
+
+def _claude_error(code: int):
+    import anthropic
+    import httpx2
+    req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    return anthropic.APIStatusError("err", response=httpx2.Response(code, request=req), body=None)
+
+
+def test_claude_parses_and_records_usage() -> None:
+    fake = FakeClaude([_claude_response(Rewrite(query="정당방위", domains=["폭행·시비"]))])
+    g = LLM(claude_client=fake)
+    r = g.rewrite("맞아서 밀쳤어요", model="claude:claude-sonnet-5-5")
+    assert r.query == "정당방위" and g.usage[0]["prompt_tokens"] == 120 and g.usage[0]["output_tokens"] == 40
+    kw = fake.calls[0]
+    assert kw["model"] == "claude-sonnet-5-5" and kw["output_format"] is Rewrite
+    assert "temperature" not in kw and kw["fallbacks"] == "default"
+
+
+def test_claude_haiku_has_no_fallback() -> None:
+    fake = FakeClaude([_claude_response(Rewrite(query="q", domains=["임대차"]))])
+    LLM(claude_client=fake).rewrite("q", model="claude:claude-haiku-5-5")
+    assert "fallbacks" not in fake.calls[0]
+
+
+def test_claude_retry_on_429(monkeypatch) -> None:
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    fake = FakeClaude([_claude_error(429), _claude_response(Rewrite(query="q", domains=["임대차"]))])
+    assert LLM(claude_client=fake).rewrite("q", model="claude:claude-sonnet-5-5").query == "q"
+    assert len(fake.calls) == 2
+
+
+def test_claude_refusal_raises() -> None:
+    fake = FakeClaude([_claude_response(None, stop_reason="refusal")])
+    with pytest.raises(RuntimeError):
+        LLM(claude_client=fake).rewrite("q", model="claude:claude-sonnet-5-5")

@@ -3,6 +3,7 @@
 모델 이름 규칙 (config.REWRITE_MODEL / ANSWER_MODEL)
     "gemini-4-hydrogen"          → Gemini (키: GEMINI_API_KEY, google-genai가 자동으로 읽음)
     "groq:openai/gpt-oss-120b"   → Groq OpenAI 호환 API (키: GROQ_API_KEY)
+    "claude:claude-sonnet-5-5"   → Claude API (키: ANTHROPIC_API_KEY, anthropic SDK가 자동으로 읽음)
 """
 from __future__ import annotations
 
@@ -58,9 +59,10 @@ class LLMHTTPError(Exception):
 
 
 def split_model(model: str) -> tuple[str, str]:
-    """'groq:openai/gpt-oss-120b' → ('groq', 'openai/gpt-oss-120b'), 접두사 없으면 Gemini."""
-    if model.startswith("groq:"):
-        return "groq", model[len("groq:"):]
+    """'groq:openai/gpt-oss-120b' → ('groq', 'openai/gpt-oss-120b'), 'claude:…' → Claude, 접두사 없으면 Gemini."""
+    for provider in ("groq", "claude"):
+        if model.startswith(provider + ":"):
+            return provider, model[len(provider) + 1:]
     return "gemini", model
 
 
@@ -71,8 +73,9 @@ def schema_hint(schema: type[BaseModel]) -> str:
 
 
 class LLM:
-    def __init__(self, gemini_client: Any = None, http: Any = None):
+    def __init__(self, gemini_client: Any = None, http: Any = None, claude_client: Any = None):
         self._gemini_client = gemini_client
+        self._claude_client = claude_client
         self.http = http                 # requests 호환 객체 (테스트에서 가짜로 교체)
         self.usage: list[dict] = []      # 호출마다 토큰·지연 기록 (모델 선택 근거)
 
@@ -115,10 +118,32 @@ class LLM:
         return None, text, {"prompt_tokens": u.get("prompt_tokens"), "output_tokens": u.get("completion_tokens"),
                             "thoughts_tokens": details.get("reasoning_tokens")}
 
+    def _claude(self, name: str, system: str, prompt: str, schema: type[BaseModel],
+                temperature: float) -> tuple[Any, str, dict]:
+        """temperature는 보내지 않는다 (Sonnet 5.5·Haiku 5.5는 기본값 외에는 400)."""
+        import anthropic
+        if self._claude_client is None:
+            self._claude_client = anthropic.Anthropic(max_retries=0)   # 재시도는 _call이 맡는다
+        extra = {}
+        if not name.startswith("claude-haiku"):     # 거절 시 서버가 다른 모델로 다시 답함 (Haiku는 미지원)
+            extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+        try:
+            res = self._claude_client.beta.messages.parse(
+                model=name, max_tokens=16000, system=system,
+                messages=[{"role": "user", "content": prompt}],
+                output_format=schema, output_config={"effort": config.CLAUDE_EFFORT}, **extra)
+        except anthropic.APIStatusError as e:
+            raise LLMHTTPError(e.status_code, str(e)) from e
+        if res.stop_reason == "refusal":
+            raise RuntimeError(f"{name}가 답변을 거절했습니다: {res.stop_details}")
+        u = res.usage
+        return res.parsed_output, "", {"prompt_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+                                       "thoughts_tokens": None}
+
     def _call(self, model: str, system: str, prompt: str, schema: type[BaseModel],
               temperature: float) -> BaseModel:
         provider, name = split_model(model)
-        fn = self._groq if provider == "groq" else self._gemini
+        fn = {"groq": self._groq, "claude": self._claude}.get(provider, self._gemini)
         for attempt in range(config.LLM_RETRIES + 1):
             t = time.time()
             try:

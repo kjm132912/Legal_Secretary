@@ -10,8 +10,9 @@ faiss-cpu>=1.8
 rank-bm25>=0.2.2
 kiwipiepy>=0.18
 
-# 답변 생성 (Gemini)
+# 답변 생성 (Gemini · Claude)
 google-genai>=1.0
+anthropic>=2.17               # Claude (claude: 접두사)
 
 # 화면
 streamlit>=1.30
