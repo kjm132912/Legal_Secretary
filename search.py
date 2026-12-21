@@ -183,12 +183,28 @@ class Searcher:
 
     def search(self, query: str, domains: list[str] | None = None,
                k_prec: int = config.TOP_K_PREC, k_law: int = config.TOP_K_LAW) -> dict[str, list[dict]]:
-        qvec = get_model().encode([query], normalize_embeddings=True).astype("float32")
-        qtoks = tokenize(query)
-        precs = self._rank_docs(self.prec, self.prec.rank(qvec, qtoks, config.SEARCH_CANDIDATES), domains, k_prec)
-        # 상위 판례가 인용한 조문을 조문 검색의 세 번째 순위 목록으로 더한다
+        return self.search_many([(query, domains)], k_prec, k_law, domains=domains)
+
+    @staticmethod
+    def _rankings(sub: SubIndex, queries: list[tuple[Any, list[str], list[str] | None]]) -> list[list[int]]:
+        """질문마다 임베딩·BM25 순위를 구한다. 분야가 지정된 질문은 그 분야 청크만 남긴다."""
+        out = []
+        for qvec, qtoks, domains in queries:
+            for r in sub.rank(qvec, qtoks, config.SEARCH_CANDIDATES):
+                out.append([i for i in r if passes_filter(sub.chunks[i], domains, ())] if domains else r)
+        return out
+
+    def search_many(self, queries: list[tuple[str, list[str] | None]],
+                    k_prec: int = config.TOP_K_PREC, k_law: int = config.TOP_K_LAW,
+                    domains: list[str] | None = None) -> dict[str, list[dict]]:
+        """여러 질문(예: 원문 × 전체 분야, 재작성 × 분류 분야)의 순위를 RRF로 합친다.
+        domains: 합친 뒤 결과 전체에 거는 분야 필터 (질문별 분야와 별개)"""
+        vecs = get_model().encode([q for q, _ in queries], normalize_embeddings=True).astype("float32")
+        qs = [(vecs[i:i + 1], tokenize(q), d) for i, (q, d) in enumerate(queries)]
+        precs = self._rank_docs(self.prec, self._rankings(self.prec, qs), domains, k_prec)
+        # 상위 판례가 인용한 조문을 조문 검색의 순위 목록으로 하나 더한다
         top_ids = [d["doc_id"] for d in precs[:config.REF_BOOST_TOP_PREC]]
-        law_rankings = self.law.rank(qvec, qtoks, config.SEARCH_CANDIDATES)
+        law_rankings = self._rankings(self.law, qs)
         law_rankings.append(ref_ranking(top_ids, self.prec_refs, self.law_first_chunk))
         laws = self._rank_docs(self.law, law_rankings, domains, k_law)
         return {"precedents": precs, "laws": laws}
