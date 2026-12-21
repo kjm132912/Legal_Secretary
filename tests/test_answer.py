@@ -103,3 +103,11 @@ def test_clean_section_removes_sentence_owning_bad_tag_and_breaks_lines() -> Non
     assert out == "둘째 문장입니다. (대법원 2010다95062)"
     out, _ = clean_section("가입니다. (주택임대차보호법 제4조) 나입니다.", allowed)
     assert out == "가입니다. (주택임대차보호법 제4조)  \n나입니다."      # 문장마다 줄바꿈 (마크다운 강제 줄바꿈)
+
+
+def test_find_bad_citations_ignores_spacing_in_law_name() -> None:
+    allowed = {"cases": set(), "laws": {"경범죄 처벌법 제3조", "상가건물 임대차보호법 제10조"}}
+    assert find_bad_citations("경범죄처벌법 제3조 제19호는", allowed) == []
+    assert find_bad_citations("경범죄 처벌법제3조", allowed) == []
+    assert find_bad_citations("상가건물임대차보호법 제10조", allowed) == []
+    assert find_bad_citations("주택임대차보호법 제10조", allowed) == ["주택임대차보호법 제10조"]   # 다른 법은 여전히 걸림

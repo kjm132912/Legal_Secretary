@@ -62,6 +62,10 @@ def allowed_citations(precs: list[dict], laws: list[dict]) -> dict[str, set[str]
     return {"cases": cases, "laws": {l["citation"] for l in laws}}
 
 
+def _nospace(s: str) -> str:
+    return re.sub(r"\s+", "", s)
+
+
 def find_bad_citations(text: str, allowed: dict[str, set[str]]) -> list[str]:
     """검색 결과에 없는 사건번호·조문, 남은 태그를 찾는다."""
     bad = [m.group(0) for m in _TAG.finditer(text)]
@@ -69,8 +73,9 @@ def find_bad_citations(text: str, allowed: dict[str, set[str]]) -> list[str]:
             if not _NOT_CASE.search(re.sub(r"\d", "", c)) and c not in allowed["cases"]]
     for m in _LAW_CIT.finditer(text):
         cit = f"{m.group(1)} {m.group(2)}"
+        # 띄어쓰기 차이('경범죄처벌법' vs '경범죄 처벌법')는 무시한다.
         # '임대차보호법 제10조'처럼 법령명 앞부분이 빠진 경우: 허용 목록에서 ' 임대차보호법 제10조'로 끝나는 것만 인정
-        if not any(a == cit or a.endswith(" " + cit) for a in allowed["laws"]):
+        if not any(_nospace(a) == _nospace(cit) or a.endswith(" " + cit) for a in allowed["laws"]):
             bad.append(cit)
     return bad
 
