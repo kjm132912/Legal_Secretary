@@ -112,3 +112,11 @@ def test_find_bad_citations_ignores_spacing_in_law_name() -> None:
     assert find_bad_citations("경범죄 처벌법제3조", allowed) == []
     assert find_bad_citations("상가건물임대차보호법 제10조", allowed) == []
     assert find_bad_citations("주택임대차보호법 제10조", allowed) == ["주택임대차보호법 제10조"]   # 다른 법은 여전히 걸림
+
+
+def test_allowed_citations_include_precedent_ref_articles() -> None:
+    precs = [{**PRECS[0], "ref_articles": "[1] 상가건물 임대차보호법 제11조 / [2] 민법 제618조"}]
+    allowed = allowed_citations(precs, LAWS)
+    assert find_bad_citations("상가건물 임대차보호법 제11조가 적용되지 않는다 (대법원 2010다95062)", allowed) == []
+    assert find_bad_citations("민법 제618조", allowed) == []
+    assert find_bad_citations("민법 제750조", allowed) == ["민법 제750조"]   # 참조조문에 없는 조문은 여전히 걸러진다

@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 import config
+from search import parse_ref_articles
 
 _TAG = re.compile(r"\[(판례|조문)(\d+)\]")
 # 사건번호: 숫자 + 사건 종류(한글 1~3자) + 숫자. 날짜·금액·조문(년·월·일·만·원·조·항·호 등)은 제외
@@ -58,8 +59,10 @@ def substitute_tags(text: str, precs: list[dict], laws: list[dict]) -> tuple[str
 
 
 def allowed_citations(precs: list[dict], laws: list[dict]) -> dict[str, set[str]]:
+    """인용 허용 목록: 검색된 판례 사건번호, 검색된 조문 + 검색된 판례의 참조조문(판결 내용에 나오는 조문)."""
     cases = {c for p in precs for c in _CASE_NO.findall(p["case_no"])}
-    return {"cases": cases, "laws": {l["citation"] for l in laws}}
+    refs = {c for p in precs for c in parse_ref_articles(p.get("ref_articles"))}
+    return {"cases": cases, "laws": {l["citation"] for l in laws} | refs}
 
 
 def _nospace(s: str) -> str:

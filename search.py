@@ -206,6 +206,8 @@ class Searcher:
         qs = [(vecs[i:i + 1], tokenize(q), d) for i, (q, d) in enumerate(queries)]
         law_qs = qs + ([(vecs[-1:], tokenize(law_q), None)] if law_q else [])
         precs = self._rank_docs(self.prec, self._rankings(self.prec, qs), domains, k_prec)
+        for d in precs:                     # 인용 검증에서 판례의 참조조문도 허용하기 위해 붙인다
+            d["ref_articles"] = self.prec_refs.get(d["doc_id"])
         # 상위 판례가 인용한 조문을 조문 검색의 순위 목록으로 하나 더한다
         top_ids = [d["doc_id"] for d in precs[:config.REF_BOOST_TOP_PREC]]
         law_rankings = self._rankings(self.law, law_qs)
