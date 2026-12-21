@@ -131,7 +131,7 @@ def main() -> None:
             save({"stage": "answer", "model": m, **base, **llm.usage[-1], "removed": len(removed),
                   "removed_sentences": removed, "bad_tags": len(bad_tags),
                   "tags": sum(getattr(ans, k).count("[판례") + getattr(ans, k).count("[조문") for k, _ in SECTIONS),
-                  "not_found": len(_NOT_FOUND.findall(body)), "chars": len(body)})
+                  "not_found": len(_NOT_FOUND.findall(body)), "chars": len(body), "body": body})
             print(f"   ③ {m} {q['id']} ({llm.usage[-1]['seconds']}초, 지운 문장 {len(removed)})")
             time.sleep(args.sleep)
 
