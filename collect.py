@@ -96,12 +96,18 @@ def cmd_laws(api: LawAPI, domains: list[str], refresh: bool) -> None:
     build_law_articles()
 
 
+def keep_articles(arts: list[dict], only: tuple[str, ...] | None) -> list[dict]:
+    """only가 있으면 그 조문(예: '제5조의11')만 남긴다. 없으면 전부."""
+    return [a for a in arts if a["article"] in only] if only else arts
+
+
 def build_law_articles() -> None:
     """받아 둔 모든 법령 원본 → law_articles.jsonl (분야 태그 포함)."""
     tags = law_domains()
     rows: list[dict] = []
     for f in sorted((RAW / "laws").glob("*.json")):
         _, arts = parse_law_articles(json.loads(f.read_text(encoding="utf-8")))
+        arts = keep_articles(arts, config.LAW_ARTICLE_ONLY.get(f.stem))
         for a in arts:
             a["domains"] = tags.get(f.stem, [])
         rows.extend(arts)
