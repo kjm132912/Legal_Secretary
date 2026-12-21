@@ -25,7 +25,7 @@ AI 미니 프로젝트로 진행 중.
 - **판례 검색은 판결요지 중심.** 하급심처럼 요지가 없는 판례는 전문을 문단 단위로 잘라 쓴다.
 
 ## 데이터
-- 출처: 국가법령정보 공동활용 Open API (open.law.go.kr). 인증값은 환경변수 `LAW_OC`.
+- 출처: 국가법령정보 공동활용 Open API (open.law.go.kr). 인증값은 `LAW_OC`.
 - 등록 IP와 실행 PC의 IP가 다르면 인증이 실패한다.
 - 대상 분야 8개 (`config.py`의 `DOMAINS`): 임대차, 폭행·시비, 명예훼손·온라인, 지인 간 돈거래,
   중고거래·사기, 임금·근로, 이웃·생활, 교통사고
@@ -59,7 +59,8 @@ data/index/      # 검색 색인 (판례 청크 166,931, 조문 청크 4,430). �
   - Claude Code 셸에서는 `conda`가 잡히지 않으므로 `C:\Users\Woori\anaconda3\envs\bucheon\python.exe`를 직접 실행한다.
     패키지 설치도 `python.exe -m pip`로 한다.
 - PyTorch: `torch 2.14.1+cu126` (GTX 1060 3GB)
-- 환경변수 설정: `$env:LAW_OC="..."` (PowerShell 문법. `export`는 쓰지 말 것)
+- 비밀값(`LAW_OC`, `GEMINI_API_KEY`, `GROQ_API_KEY`)은 프로젝트 루트 `.env`에 둔다 (`config.py`가 `python-dotenv`로 읽음).
+  배포용 예시는 `.env.example`. 이미 설정된 환경변수가 있으면 그 값이 우선한다.
 - 명령어 예시는 PowerShell 기준으로 쓸 것
 
 ---

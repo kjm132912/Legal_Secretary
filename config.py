@@ -7,6 +7,14 @@
   supreme_only : True면 대법원 판례만 (키워드가 넓어 결과가 너무 많을 때 품질·용량 조절용)
 """
 
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# 비밀값(LAW_OC, GEMINI_API_KEY, GROQ_API_KEY)은 프로젝트 폴더의 .env에서 읽는다 (.env.example 참고).
+# 이미 설정된 환경변수가 있으면 그 값이 우선한다.
+load_dotenv(Path(__file__).parent / ".env")
+
 DOMAINS = {
     "임대차": {
         "laws": [

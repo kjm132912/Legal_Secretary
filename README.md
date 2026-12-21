@@ -22,10 +22,8 @@ JSONL로 정리하고, 일상 문장으로 비슷한 판례와 관련 조문을 
 ```bash
 pip install -r requirements.txt
 
-# macOS / Linux
-export LAW_OC=hong123
-# Windows PowerShell
-$env:LAW_OC="발급받은_인증값"
+# 키 설정: .env.example을 .env로 복사한 뒤 LAW_OC(와 답변 생성용 GEMINI_API_KEY 등)를 채운다
+Copy-Item .env.example .env        # macOS / Linux: cp .env.example .env
 
 python collect.py check            # 인증 확인 (✅가 나오면 OK)
 python collect.py domains          # 분야 목록
