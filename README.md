@@ -51,6 +51,24 @@ python search.py "전세 계약이 끝났는데 집주인이 보증금을 안 �
 python search.py "층간소음 때문에 윗집에 항의하다 다퉜어요" -d 이웃·생활 -d 폭행·시비
 ```
 
+조문 검색은 질문 문장 외에 두 가지를 더 씁니다: 상위 판례가 인용한 참조조문(`REF_BOOST_WEIGHT`배로 반영),
+재작성 단계가 뽑은 법률 용어(예: 폭행죄, 정당방위).
+
+### 답변 생성 · 화면 · 평가
+
+`.env`에 쓰는 모델의 키를 넣습니다: 질문 재작성 `GROQ_API_KEY`(qwen), 답변 `GEMINI_API_KEY` / `GROQ_API_KEY` /
+`ANTHROPIC_API_KEY`(모델 이름 접두사: 없음 = Gemini, `groq:`, `claude:`). 모델은 `config.py`의 `REWRITE_MODEL`, `ANSWER_MODEL`.
+
+```bash
+python answer.py "알바했는데 사장이 마지막 달 월급을 안 줘요"   # 재작성 → 검색 → 답변 → 인용 검증
+streamlit run app.py                                            # 화면
+python evaluate.py eval/results -a groq:qwen/qwen3.8-27b --sleep 15   # 평가 질문셋 40문항 (이어받기)
+python evaluate.py eval/results --skip-rewrite                  # 재작성(LLM) 없이 ① 검색만
+```
+
+> Groq 무료 티어는 모델마다 **하루 요청 수 한도**가 있습니다(qwen3.8-27b는 100회). 평가셋 전체(재작성 40 + 답변 40회)는
+> 하루에 끝나지 않을 수 있으니, 같은 명령을 다음 날 다시 실행해 이어서 측정하세요.
+
 ## 4. 결과물
 
 ```
@@ -102,6 +120,7 @@ data/
 - **형법·민법은 `ref_laws`에 넣지 마세요.** 이 법을 인용한 판례가 수만 건이라 분야와 무관한 판례가 섞입니다. 대신 `keywords`로 좁히세요.
 - 결과가 너무 많은 키워드(형사 사건 등)는 `supreme_only: True`로 대법원 판례만 받으면 용량과 품질이 같이 좋아집니다.
 - `MAX_PREC_PER_QUERY`: 검색 조건 하나당 최대 건수 (기본 5000)
+- `LAW_ARTICLE_ONLY`: 일부 조문만 쓸 법령 (예: 특정범죄가중처벌법은 교통 조문 3개만). 바꾼 뒤 `python collect.py build` → `python index.py --only law --rebuild`
 
 ## 6. 문제 해결
 
