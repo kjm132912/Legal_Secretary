@@ -64,6 +64,8 @@ def main() -> None:
     ap.add_argument("out", help="확장자 없는 출력 경로 (예: eval/results)")
     ap.add_argument("-a", "--answer-model", action="append", default=[], help="③ 답변 모델 (여러 번 가능)")
     ap.add_argument("--sleep", type=float, default=3.0, help="LLM 호출 사이 대기(초). Groq 무료 한도 대비")
+    ap.add_argument("--skip-rewrite", action="store_true",
+                    help="② 재작성을 새로 호출하지 않음 (Groq 한도 소진 시). ①은 전부, ③은 ②가 저장된 문항만")
     args = ap.parse_args()
 
     from answer import SECTIONS, allowed_citations, build_sources, clean_section, substitute_tags
@@ -89,6 +91,8 @@ def main() -> None:
             save({"stage": "search", "model": "-", **base, **search_row(s.search(q["question"]), q)})
         # ② 재작성 + 검색
         key = ("rewrite", config.REWRITE_MODEL, q["id"])
+        if key not in done and args.skip_rewrite:
+            continue
         if key not in done:
             try:
                 rw = llm.rewrite(q["question"])
