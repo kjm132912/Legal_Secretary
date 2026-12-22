@@ -52,19 +52,10 @@ EXAMPLES = {
 
 
 def doc_card(title: str, sub: str, chunks: list[dict], labeled: bool) -> None:
-    """근거 판례·조문 한 건: 첫 부분만 보이고 나머지는 펼쳐 본다."""
-    def body(c: dict) -> None:
-        st.write(f"**{SECTION_LABEL.get(c['section'], '')}** {c['text']}" if labeled else c["text"])
-
-    with st.container(border=True):
-        st.markdown(f"**{title}**")
-        if sub:
-            st.caption(sub)
-        body(chunks[0])
-        if len(chunks) > 1:
-            with st.expander(f"찾은 부분 {len(chunks) - 1}개 더 보기"):
-                for c in chunks[1:]:
-                    body(c)
+    """근거 판례·조문 한 건: 제목만 보이는 토글, 펼치면 찾은 부분 전체 (여러 건이어도 화면이 길어지지 않게)."""
+    with st.expander(f"**{title}** :gray[:small[{sub}]]" if sub else f"**{title}**"):
+        for c in chunks:
+            st.write(f"**{SECTION_LABEL.get(c['section'], '')}** {c['text']}" if labeled else c["text"])
 
 
 def fmt_date(d: str) -> str:

@@ -68,4 +68,7 @@ def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
     assert any("상황 설명" in m for m in md)                          # 답변 자리가 채워졌다
     assert f"## 근거 판례 {len(PRECS)}건" in md and f"## 관련 조문 {len(LAWS)}개" in md
     assert any("대조했습니다" in m for m in md)                       # 인용 검증 표시 (지운 문장 0)
-    assert any("검색 과정" in e.label for e in at.expander)
+    labels = [e.label for e in at.expander]
+    assert any("검색 과정" in l for l in labels)
+    assert any(f"{PRECS[0]['court']} {PRECS[0]['case_no']}" in l and "선고" in l for l in labels)   # 판례마다 토글
+    assert any(LAWS[0]["citation"] in l for l in labels)                                          # 조문마다 토글
