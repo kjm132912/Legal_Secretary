@@ -6,6 +6,9 @@
 """
 from __future__ import annotations
 
+import hmac
+import os
+
 import streamlit as st
 
 import config
@@ -21,6 +24,20 @@ def get_searcher() -> Searcher:
     return Searcher()
 
 
+def check_password() -> bool:
+    """.env에 PASS_WORD가 있으면 비밀번호를 맞혀야 화면을 연다 (외부 공유용). 없으면 그대로 연다."""
+    expected = os.environ.get("PASS_WORD", "")
+    if not expected or st.session_state.get("authed"):
+        return True
+    pw = st.text_input("비밀번호", type="password")
+    if pw:
+        if hmac.compare_digest(pw.encode(), expected.encode()):
+            st.session_state["authed"] = True
+            st.rerun()
+        st.error("비밀번호가 맞지 않습니다.")
+    return False
+
+
 def show_sources(precs: list[dict], laws: list[dict]) -> None:
     for i, p in enumerate(precs, 1):
         st.markdown(f"**[판례{i}] {p['court']} {p['date']} {p['case_no']}** {p['case_name']}")
@@ -34,6 +51,8 @@ def show_sources(precs: list[dict], laws: list[dict]) -> None:
 
 def main() -> None:
     st.title("⚖️ 판례비서")
+    if not check_password():
+        return
     st.write("겪고 있는 생활 법률 문제를 문장으로 적으면, 비슷한 판례와 관련 조문을 찾아 근거와 함께 설명합니다.")
     st.warning(config.PRIVACY_NOTICE, icon="🔒")
 

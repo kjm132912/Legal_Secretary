@@ -70,6 +70,20 @@ python evaluate.py eval/results --skip-rewrite                  # 재작성(LLM)
 > Groq 무료 티어는 모델마다 **하루 요청 수 한도**가 있습니다(qwen3.8-27b는 100회). Groq 모델로 답변을 측정하면
 > 하루에 끝나지 않을 수 있으니, 같은 명령을 다음 날 다시 실행해 이어서 측정하세요.
 
+### 다른 사람에게 화면 공유 (터널)
+
+내 PC에서 띄운 화면을 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) 빠른 터널로 외부에 엽니다.
+`.env`에 `PASS_WORD`를 넣으면 화면을 열 때 비밀번호를 묻습니다(없으면 묻지 않음).
+
+```powershell
+winget install --id Cloudflare.cloudflared       # 최초 1회
+streamlit run app.py                             # 창 1
+cloudflared tunnel --url http://localhost:8501   # 창 2: 출력되는 https://….trycloudflare.com 주소를 공유
+```
+
+> 질문할 때마다 내 API 키로 요금이 나갑니다(Sonnet 답변 기준 약 $0.02). 주소는 실행할 때마다 바뀌고,
+> 창 2를 닫으면 외부 접속이 끊깁니다. `.env`를 고친 뒤에는 `streamlit`을 다시 시작해야 반영됩니다.
+
 ## 4. 결과물
 
 ```
