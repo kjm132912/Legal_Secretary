@@ -28,7 +28,15 @@ def test_no_password_opens_directly(monkeypatch) -> None:
     at = _run(monkeypatch, "")
     assert len(at.text_input) == 0
     assert len(at.text_area) == 1
-    assert [c.value for c in at.main.caption] == ["법령·판례 데이터 출처: 법제처 국가법령정보센터"]   # 소개 문장 밑에 한 번만
+    captions = [c.value for c in at.main.caption]
+    assert captions[0] == "법령·판례 데이터 출처: 법제처 국가법령정보센터"      # 소개 문장 바로 밑
+    assert captions.count(captions[0]) == 1
+
+
+def test_example_pill_fills_question(monkeypatch) -> None:
+    at = _run(monkeypatch, "")
+    at.pills[0].set_value("층간소음").run()
+    assert at.text_area[0].value == "윗집 층간소음 때문에 너무 힘들어요. 손해배상 받을 수 있나요"
 
 
 def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
@@ -56,5 +64,8 @@ def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
     at = _run(monkeypatch, "")
     at.text_area[0].input("보증금을 못 받았어요").run()
     at.button[0].click().run()
-    assert any("상황 설명" in m.value for m in at.markdown)          # 답변 자리가 채워졌다
-    assert any("근거 자료" in e.label for e in at.expander)
+    md = [m.value for m in at.markdown]
+    assert any("상황 설명" in m for m in md)                          # 답변 자리가 채워졌다
+    assert f"## 근거 판례 {len(PRECS)}건" in md and f"## 관련 조문 {len(LAWS)}개" in md
+    assert any("대조했습니다" in m for m in md)                       # 인용 검증 표시 (지운 문장 0)
+    assert any("검색 과정" in e.label for e in at.expander)

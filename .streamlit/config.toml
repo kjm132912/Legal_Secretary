@@ -1,0 +1,18 @@
+# 판례비서 화면 테마 — 차분한 법률 문서 느낌 (먹·감청, 강조는 인주색 하나)
+[theme]
+base = "light"
+primaryColor = "#2E5266"              # 감청: 버튼·링크·선택
+backgroundColor = "#F7F8F6"           # 종이
+secondaryBackgroundColor = "#ECEFEC"  # 입력창·사이드바
+textColor = "#1E2A2F"                 # 먹
+borderColor = "#D5DBD8"
+linkColor = "#2E5266"
+redColor = "#A8322D"                  # 인주: 인용 검증 표시에만 쓴다
+redBackgroundColor = "#F6E7E5"
+redTextColor = "#A8322D"
+font = "IBM Plex Sans KR:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&display=swap, sans-serif"
+headingFont = "Hahmlet:https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700&display=swap, serif"
+headingFontSizes = ["2.4rem", "1.35rem", "1.15rem", "1.05rem"]   # h1 제목만 크게, 답변 소제목(h2)은 차분하게
+headingFontWeights = [700, 600, 600, 600]
+baseRadius = "0.4rem"
+showWidgetBorder = true
