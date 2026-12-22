@@ -7,7 +7,8 @@ pytest>=7.0
 #   pip install "torch==2.14.1+cu126" --index-url https://download.pytorch.org/whl/cu126
 sentence-transformers>=3.0
 faiss-cpu>=1.8
-rank-bm25>=0.2.2
+rank-bm25>=0.2.2             # 테스트에서 BM25 점수 기준 구현으로 사용
+scipy>=1.10                   # BM25 희소행렬 계산
 kiwipiepy>=0.18
 
 # 답변 생성 (Gemini · Claude)

@@ -101,3 +101,15 @@ def test_law_terms_go_to_law_index_only(monkeypatch) -> None:
     s.law.seen.clear()
     s.search_many([("원문", None)])                       # 용어가 없으면 조문 질문도 더하지 않는다
     assert s.law.seen == [["원문"]]
+
+
+def test_sparse_bm25_matches_rank_bm25() -> None:
+    import numpy as np
+    from rank_bm25 import BM25Okapi
+    from search import SparseBM25
+    # '보증금'은 절반 넘는 문서에 나와 idf가 음수 → epsilon 하한 처리도 함께 확인
+    corpus = [["보증금", "반환", "임대인"], ["보증금", "보증금", "차임"], ["폭행", "상해"],
+              ["보증금", "임차인", "반환", "반환"], ["모욕"]]
+    ref, sp = BM25Okapi(corpus), SparseBM25(corpus)
+    for q in (["보증금", "반환"], ["반환", "반환", "임차인"], ["없는단어"], ["폭행", "없는단어", "모욕"], []):
+        assert np.allclose(ref.get_scores(q), sp.get_scores(q)), q

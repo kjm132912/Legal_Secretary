@@ -139,19 +139,60 @@ def load_prec_refs(path: Path) -> dict[str, str | None]:
         return {p["id"]: p.get("ref_articles") for p in map(json.loads, f)}
 
 
+class SparseBM25:
+    """rank_bm25.BM25Okapi와 같은 점수를 희소행렬 곱 한 번으로 계산한다.
+
+    BM25Okapi.get_scores는 질문 단어마다 모든 문서를 파이썬으로 돌아 판례 21만 청크에서 1회 약 0.6초가 걸렸다.
+    문서×단어 가중치 idf·tf(k1+1)/(tf+k1(1-b+b·dl/avgdl))를 미리 계산해 두면 점수 = 가중치 행렬 × 질문 단어 수.
+    """
+
+    def __init__(self, corpus: list[list[str]], k1: float = 1.5, b: float = 0.75, epsilon: float = 0.25):
+        import math
+        import numpy as np
+        from scipy.sparse import csr_matrix
+        self.vocab: dict[str, int] = {}
+        rows, cols, tfs, doc_len = [], [], [], []
+        for d, doc in enumerate(corpus):
+            doc_len.append(len(doc))
+            freqs: dict[int, int] = {}
+            for w in doc:
+                j = self.vocab.setdefault(w, len(self.vocab))
+                freqs[j] = freqs.get(j, 0) + 1
+            rows += [d] * len(freqs)
+            cols += freqs.keys()
+            tfs += freqs.values()
+        n = len(corpus)
+        rows, cols, tf = np.array(rows), np.array(cols), np.array(tfs, dtype=float)
+        df = np.bincount(cols, minlength=len(self.vocab))
+        # idf: 음수(절반 넘는 문서에 나오는 단어)는 epsilon × 평균 idf로 (BM25Okapi와 같음)
+        idf = np.array([math.log(n - f + 0.5) - math.log(f + 0.5) for f in df])
+        idf[idf < 0] = epsilon * idf.mean()
+        dl = np.array(doc_len, dtype=float)
+        norm = k1 * (1 - b + b * dl / dl.mean())
+        w = idf[cols] * tf * (k1 + 1) / (tf + norm[rows])
+        self.weights = csr_matrix((w, (rows, cols)), shape=(n, len(self.vocab))).tocsc()
+
+    def get_scores(self, query: list[str]):
+        import numpy as np
+        ids = [self.vocab[q] for q in query if q in self.vocab]   # 같은 단어가 여러 번 나오면 그만큼 더한다
+        if not ids:
+            return np.zeros(self.weights.shape[0])
+        uniq, cnt = np.unique(ids, return_counts=True)
+        return self.weights[:, uniq] @ cnt.astype(float)
+
+
 class SubIndex:
     """판례 또는 조문 한 종류의 색인 (청크 메타 + FAISS + BM25)."""
 
     def __init__(self, path: Path):
         import faiss
-        from rank_bm25 import BM25Okapi
         if not (path / "emb.faiss").exists():
             raise FileNotFoundError(f"색인이 없습니다: {path} — 먼저 python index.py 를 실행하세요")
         with (path / "chunks.jsonl").open(encoding="utf-8") as f:
             self.chunks = [json.loads(l) for l in f]
         self.faiss = faiss.read_index(str(path / "emb.faiss"))
         with (path / "tokens.jsonl").open(encoding="utf-8") as f:
-            self.bm25 = BM25Okapi([json.loads(l) for l in f])
+            self.bm25 = SparseBM25([json.loads(l) for l in f])
 
     def rank(self, qvec, qtoks: list[str], n: int) -> list[list[int]]:
         import numpy as np
