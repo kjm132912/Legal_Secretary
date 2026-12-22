@@ -116,14 +116,21 @@ def build_law_articles() -> None:
 
 
 # ── precs ─────────────────────────────────────────────
+def search_jobs(cfg: dict) -> list[tuple[str, dict]]:
+    """분야 설정 → 판례 목록 검색 작업 [(종류, search_precedents 인자)]."""
+    sup = cfg.get("supreme_only", False)
+    jobs = [("참조법령", {"ref_law": law}) for law in cfg["ref_laws"]]
+    jobs += [("본문키워드", {"query": kw, "search": 2, "supreme_only": sup})
+             for kw in cfg["keywords"]]
+    jobs += [("본문키워드(대법원)", {"query": kw, "search": 2, "supreme_only": True})
+             for kw in cfg.get("keywords_supreme", [])]
+    return jobs
+
+
 def collect_index(api: LawAPI, domains: list[str]) -> dict[str, dict]:
     index: dict[str, dict] = {r["id"]: r for r in read_jsonl(RAW / "prec_index.jsonl")}
     for dom in domains:
-        cfg = config.DOMAINS[dom]
-        sup = cfg.get("supreme_only", False)
-        jobs = [("참조법령", {"ref_law": law}) for law in cfg["ref_laws"]]
-        jobs += [("본문키워드", {"query": kw, "search": 2, "supreme_only": sup})
-                 for kw in cfg["keywords"]]
+        jobs = search_jobs(config.DOMAINS[dom])
         for kind, kw in jobs:
             label = kw.get("ref_law") or kw.get("query")
             before = len(index)
