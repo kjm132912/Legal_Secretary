@@ -90,6 +90,28 @@ def test_run_pipeline_with_fakes() -> None:
     assert "법률 자문이 아닙니다" in out["markdown"]
 
 
+def test_run_calls_on_sources_before_answer() -> None:
+    from answer import run
+    from llm import Answer, Rewrite
+    events = []
+
+    class FakeLLM:
+        def rewrite(self, q):
+            return Rewrite(query="재작성", domains=["임대차"], terms=[])
+
+        def answer(self, q, sources, model):
+            events.append("answer")
+            return Answer(situation="s", laws="l", precedents="p", considerations="c")
+
+    class FakeSearcher:
+        def search_many(self, queries, law_terms=()):
+            return {"precedents": PRECS, "laws": LAWS}
+
+    run("질문", FakeSearcher(), FakeLLM(),
+        on_sources=lambda rw, precs, laws: events.append(("sources", rw.query, len(precs), len(laws))))
+    assert events == [("sources", "재작성", len(PRECS), len(LAWS)), "answer"]
+
+
 def test_split_keeps_trailing_citation_with_sentence() -> None:
     line = "보증금으로 봅니다. (주택임대차보호법 제4조) 상가도 같습니다. (대법원 2010다95062) (주택임대차보호법 제4조) 끝"
     assert split_sentences(line) == ["보증금으로 봅니다. (주택임대차보호법 제4조)",

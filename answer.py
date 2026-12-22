@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from typing import Any
+from typing import Any, Callable
 
 import config
 from search import parse_ref_articles
@@ -108,10 +108,14 @@ def assemble(sections: dict[str, str], disclaimer: str) -> str:
 
 
 # ── 파이프라인 ────────────────────────────────────────
-def run(question: str, searcher: Any, llm: Any, answer_model: str = config.ANSWER_MODEL) -> dict:
+def run(question: str, searcher: Any, llm: Any, answer_model: str = config.ANSWER_MODEL,
+        on_sources: Callable[[Any, list[dict], list[dict]], None] | None = None) -> dict:
+    """on_sources: 검색이 끝나면 (재작성, 판례, 조문)으로 호출 — 화면이 답변을 기다리는 동안 근거를 먼저 보여 주는 데 쓴다."""
     rw = llm.rewrite(question)
     res = searcher.search_many([(question, None), (rw.query, rw.domains)], law_terms=rw.terms)
     precs, laws = res["precedents"], res["laws"]
+    if on_sources:
+        on_sources(rw, precs, laws)
     ans = llm.answer(question, build_sources(precs, laws), model=answer_model)
 
     allowed = allowed_citations(precs, laws)

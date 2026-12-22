@@ -69,22 +69,26 @@ def main() -> None:
 
     searcher = get_searcher()
     llm = LLM()
+    answer_box = st.empty()     # 답변 자리 — 근거를 먼저 보여 주고 답변이 오면 채운다
+
+    def on_sources(rw, precs: list[dict], laws: list[dict]) -> None:
+        answer_box.info("✍️ 찾은 근거로 답변을 작성하는 중입니다. 아래 근거 자료를 먼저 확인해 보세요.")
+        with st.expander("🔎 검색에 쓴 질문"):
+            st.write(f"재작성: {rw.query}")
+            st.write(f"분류 분야: {', '.join(rw.domains)}")
+            st.write(f"법률 용어(조문 검색용): {', '.join(rw.terms)}")
+        with st.expander(f"📚 근거 자료 (판례 {len(precs)}건, 조문 {len(laws)}개)", expanded=True):
+            show_sources(precs, laws)
+
     try:
         with st.spinner("판례·조문을 찾고 답변을 만드는 중..."):
-            out = run(question.strip(), searcher, llm, answer_model=model)
+            out = run(question.strip(), searcher, llm, answer_model=model, on_sources=on_sources)
     except Exception as e:      # API 오류(503·429 등)를 화면에 그대로 알린다
-        st.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
+        answer_box.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
         return
 
-    st.markdown(out["markdown"])
+    answer_box.markdown(out["markdown"])
 
-    rw = out["rewrite"]
-    with st.expander("🔎 검색에 쓴 질문"):
-        st.write(f"재작성: {rw.query}")
-        st.write(f"분류 분야: {', '.join(rw.domains)}")
-        st.write(f"법률 용어(조문 검색용): {', '.join(rw.terms)}")
-    with st.expander(f"📚 근거 자료 (판례 {len(out['precedents'])}건, 조문 {len(out['laws'])}개)"):
-        show_sources(out["precedents"], out["laws"])
     with st.expander(f"🧹 인용 검증으로 지운 문장 ({len(out['removed'])}개)"):
         for s in out["removed"]:
             st.write(f"- {s}")
