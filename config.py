@@ -132,7 +132,8 @@ REF_BOOST_WEIGHT = 3
 # 질문 재작성 + 분야 분류. 2026-12-21 qwen 선택(docs/baseline/rewrite.md) → 2026-12-22 Haiku로 변경
 # (Groq 하루 100회 한도 없음, 호출당 약 $0.0003)
 REWRITE_MODEL = "claude:claude-haiku-5-5"
-ANSWER_MODEL = "gemini-4-hydrogen"       # 답변 생성 (미정, 비교 중)
+# 답변 생성 기본 모델. 2026-12-22 확정 (qwen·Sonnet 5.5·Haiku 5.5 3차 비교: eval/results_v3.md). 화면에서 바꿀 수 있음
+ANSWER_MODEL = "claude:claude-sonnet-5-5"
 # 화면에서 고를 수 있는 답변 모델 (2026-12-21 비교: docs/baseline/answer.md)
 ANSWER_MODEL_CHOICES = ["gemini-4-hydrogen", "gemini-3.5-flash", "groq:qwen/qwen3.8-27b",
                         "claude:claude-sonnet-5-5", "claude:claude-haiku-5-5"]
