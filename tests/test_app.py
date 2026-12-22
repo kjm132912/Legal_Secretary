@@ -13,17 +13,22 @@ def _run(monkeypatch, password: str) -> AppTest:
 def test_password_gate_blocks_until_correct(monkeypatch) -> None:
     at = _run(monkeypatch, "secret")
     assert len(at.text_area) == 0                   # 질문 입력창이 아직 없다
-    at.text_input[0].input("wrong").run()
+    at.text_input[0].input("secret").run()
+    assert len(at.text_area) == 0                   # 입력만 하고 확인을 누르지 않으면 열리지 않는다
+    at.text_input[0].input("wrong")
+    at.button[0].click().run()
     assert at.error and "맞지 않습니다" in at.error[0].value
     assert len(at.text_area) == 0
-    at.text_input[0].input("secret").run()
-    assert len(at.text_area) == 1                   # 맞히면 화면이 열린다
+    at.text_input[0].input("secret")
+    at.button[0].click().run()
+    assert len(at.text_area) == 1                   # 맞히고 확인을 누르면 화면이 열린다
 
 
 def test_no_password_opens_directly(monkeypatch) -> None:
     at = _run(monkeypatch, "")
     assert len(at.text_input) == 0
     assert len(at.text_area) == 1
+    assert [c.value for c in at.main.caption] == ["법령·판례 데이터 출처: 법제처 국가법령정보센터"]   # 소개 문장 밑에 한 번만
 
 
 def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:

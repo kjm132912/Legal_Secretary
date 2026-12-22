@@ -29,8 +29,10 @@ def check_password() -> bool:
     expected = os.environ.get("PASS_WORD", "")
     if not expected or st.session_state.get("authed"):
         return True
-    pw = st.text_input("비밀번호", type="password")
-    if pw:
+    with st.form("login"):
+        pw = st.text_input("비밀번호", type="password")
+        submitted = st.form_submit_button("확인")
+    if submitted:
         if hmac.compare_digest(pw.encode(), expected.encode()):
             st.session_state["authed"] = True
             st.rerun()
@@ -54,6 +56,7 @@ def main() -> None:
     if not check_password():
         return
     st.write("겪고 있는 생활 법률 문제를 문장으로 적으면, 비슷한 판례와 관련 조문을 찾아 근거와 함께 설명합니다.")
+    st.caption("법령·판례 데이터 출처: 법제처 국가법령정보센터")
     st.warning(config.PRIVACY_NOTICE, icon="🔒")
 
     with st.sidebar:
@@ -64,7 +67,6 @@ def main() -> None:
     question = st.text_area("상황을 적어 주세요", height=120,
                             placeholder="예: 전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요")
     if not st.button("찾아보기", type="primary", disabled=not question.strip()):
-        st.caption("법령·판례 데이터 출처: 법제처 국가법령정보센터")
         return
 
     searcher = get_searcher()
@@ -96,7 +98,6 @@ def main() -> None:
         for u in llm.usage:
             st.write(f"{u['schema']} · {u['model']} · {u['seconds']}초 · 입력 {u['prompt_tokens']} / "
                      f"출력 {u['output_tokens']} / 생각 {u['thoughts_tokens']} 토큰")
-    st.caption("법령·판례 데이터 출처: 법제처 국가법령정보센터")
 
 
 main()
