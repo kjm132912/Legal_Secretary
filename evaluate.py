@@ -66,6 +66,8 @@ def main() -> None:
     ap.add_argument("--sleep", type=float, default=3.0, help="LLM 호출 사이 대기(초). Groq 무료 한도 대비")
     ap.add_argument("--skip-rewrite", action="store_true",
                     help="② 재작성을 새로 호출하지 않음 (Groq 한도 소진 시). ①은 전부, ③은 ②가 저장된 문항만")
+    ap.add_argument("--questions", default=str(QUESTIONS),
+                    help="질문셋 jsonl (기본: eval/questions.jsonl, 검증셋: eval/validation.jsonl)")
     args = ap.parse_args()
 
     from answer import SECTIONS, allowed_citations, build_sources, clean_section, substitute_tags
@@ -76,7 +78,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     jsonl = out.with_suffix(".jsonl")
     done = load_done(jsonl)
-    qs = [json.loads(l) for l in QUESTIONS.read_text(encoding="utf-8").splitlines() if l.strip()]
+    qs = [json.loads(l) for l in Path(args.questions).read_text(encoding="utf-8").splitlines() if l.strip()]
     s, llm = Searcher(), LLM()
 
     def save(row: dict) -> None:
