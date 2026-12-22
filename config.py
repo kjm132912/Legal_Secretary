@@ -129,7 +129,9 @@ REF_BOOST_WEIGHT = 3
 # ── 답변 생성 (LLM) ───────────────────────────────────
 # 모델 이름: "groq:" 접두사 = Groq(GROQ_API_KEY), "claude:" = Claude(ANTHROPIC_API_KEY), 없으면 Gemini(GEMINI_API_KEY). 키는 .env
 # Gemini 무료/유료는 키가 속한 Google 프로젝트의 결제 연결로 정해진다
-REWRITE_MODEL = "groq:qwen/qwen3.8-27b"   # 질문 재작성 + 분야 분류 (2026-12-21 비교 후 선택: docs/baseline/rewrite.md)
+# 질문 재작성 + 분야 분류. 2026-12-21 qwen 선택(docs/baseline/rewrite.md) → 2026-12-22 Haiku로 변경
+# (Groq 하루 100회 한도 없음, 호출당 약 $0.0003)
+REWRITE_MODEL = "claude:claude-haiku-5-5"
 ANSWER_MODEL = "gemini-4-hydrogen"       # 답변 생성 (미정, 비교 중)
 # 화면에서 고를 수 있는 답변 모델 (2026-12-21 비교: docs/baseline/answer.md)
 ANSWER_MODEL_CHOICES = ["gemini-4-hydrogen", "gemini-3.5-flash", "groq:qwen/qwen3.8-27b",

@@ -56,17 +56,18 @@ python search.py "층간소음 때문에 윗집에 항의하다 다퉜어요" -d
 
 ### 답변 생성 · 화면 · 평가
 
-`.env`에 쓰는 모델의 키를 넣습니다: 질문 재작성 `GROQ_API_KEY`(qwen), 답변 `GEMINI_API_KEY` / `GROQ_API_KEY` /
+`.env`에 쓰는 모델의 키를 넣습니다: 질문 재작성 `ANTHROPIC_API_KEY`(Haiku), 답변 `GEMINI_API_KEY` / `GROQ_API_KEY` /
 `ANTHROPIC_API_KEY`(모델 이름 접두사: 없음 = Gemini, `groq:`, `claude:`). 모델은 `config.py`의 `REWRITE_MODEL`, `ANSWER_MODEL`.
 
 ```bash
 python answer.py "알바했는데 사장이 마지막 달 월급을 안 줘요"   # 재작성 → 검색 → 답변 → 인용 검증
 streamlit run app.py                                            # 화면
 python evaluate.py eval/results -a groq:qwen/qwen3.8-27b --sleep 15   # 평가 질문셋 40문항 (이어받기)
+python evaluate.py eval/val --questions eval/validation.jsonl   # 검증 질문셋 80문항 (튜닝에 쓰지 않음)
 python evaluate.py eval/results --skip-rewrite                  # 재작성(LLM) 없이 ① 검색만
 ```
 
-> Groq 무료 티어는 모델마다 **하루 요청 수 한도**가 있습니다(qwen3.8-27b는 100회). 평가셋 전체(재작성 40 + 답변 40회)는
+> Groq 무료 티어는 모델마다 **하루 요청 수 한도**가 있습니다(qwen3.8-27b는 100회). Groq 모델로 답변을 측정하면
 > 하루에 끝나지 않을 수 있으니, 같은 명령을 다음 날 다시 실행해 이어서 측정하세요.
 
 ## 4. 결과물
