@@ -35,9 +35,18 @@ EXAMPLES = {
 }
 
 
-# 본문 폭 제한(PC 넓은 화면에서 한 줄이 너무 길지 않게) + 비밀번호 팝업 뒤 배경 흐림
-CSS = ("<style>[data-testid='stMainBlockContainer']{max-width:1200px}"
+# 본문 폭 제한(PC 넓은 화면에서 한 줄이 너무 길지 않게)·위 여백 축소 + 비밀번호 팝업 뒤 배경 흐림
+CSS = ("<style>[data-testid='stMainBlockContainer']{max-width:1400px;padding-top:2rem}"
        "[data-testid='stDialog']{backdrop-filter:blur(6px)}</style>")
+
+
+def guide_panel() -> None:
+    """첫 화면 오른쪽 칸: 이용 순서 안내 (입력칸 옆 빈 공간을 채운다)."""
+    with st.container(border=True):
+        st.markdown("#### 이렇게 도와드려요")
+        st.markdown("1. 겪고 있는 상황을 평소 말투로 적습니다.\n"
+                    "2. 비슷한 판례와 관련 법 조문을 찾습니다.\n"
+                    "3. 찾은 근거만으로 설명하고, 인용한 사건번호·조문이 실제 근거에 있는지 대조합니다.")
 
 
 def intro() -> None:
@@ -66,8 +75,12 @@ def check_password() -> bool:
     if not expected or st.session_state.get("authed"):
         return True
     intro()
-    st.pills("예시 질문", list(EXAMPLES), key="example_preview", disabled=True)
-    st.text_area("상황을 적어 주세요", height=120, key="question_preview", disabled=True)
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        st.pills("예시 질문", list(EXAMPLES), key="example_preview", disabled=True)
+        st.text_area("상황을 적어 주세요", height=120, key="question_preview", disabled=True)
+    with right:
+        guide_panel()
     password_dialog(expected)
     return False
 
@@ -190,14 +203,18 @@ def main() -> None:
                              index=config.ANSWER_MODEL_CHOICES.index(config.ANSWER_MODEL))
         st.caption(f"질문 재작성: {config.REWRITE_MODEL}")
 
-    # 폼 안 위젯에는 콜백을 달 수 없어 예시는 폼 밖(위)에 둔다
-    st.pills("예시 질문", list(EXAMPLES), key="example", on_change=fill_example)
-    # 입력칸 글자는 포커스가 빠지거나 제출할 때만 서버로 오므로, 버튼은 늘 켜 두고 빈칸은 제출 뒤에 안내한다
-    with st.form("ask", border=False):
-        question = st.text_area("상황을 적어 주세요", height=120, key="question",
-                                placeholder="예: 전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요")
-        submitted = st.form_submit_button("찾아보기", type="primary", shortcut="Ctrl+Enter")
-    st.caption(f"🔒 {config.PRIVACY_NOTICE}")
+    left, right = st.columns([3, 2], gap="large")     # 휴대폰에서는 입력 → 안내 순으로 쌓인다
+    with left:
+        # 폼 안 위젯에는 콜백을 달 수 없어 예시는 폼 밖(위)에 둔다
+        st.pills("예시 질문", list(EXAMPLES), key="example", on_change=fill_example)
+        # 입력칸 글자는 포커스가 빠지거나 제출할 때만 서버로 오므로, 버튼은 늘 켜 두고 빈칸은 제출 뒤에 안내한다
+        with st.form("ask", border=False):
+            question = st.text_area("상황을 적어 주세요", height=120, key="question",
+                                    placeholder="예: 전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요")
+            submitted = st.form_submit_button("찾아보기", type="primary", shortcut="Ctrl+Enter")
+        st.caption(f"🔒 {config.PRIVACY_NOTICE}")
+    with right:
+        guide_panel()
 
     if submitted and question.strip():
         search_and_answer(question.strip(), model)
