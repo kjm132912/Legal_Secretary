@@ -116,6 +116,28 @@ def group_by_doc(fused: list[tuple[int, float]], chunks: list[dict], top_k: int,
     return list(docs.values())
 
 
+_ITEM_START = re.compile(r"^\[\d+\]")
+
+
+def join_doc(chunks: list[dict]) -> dict[str, str]:
+    """같은 문서의 청크(색인 순서) → 종류별 전체 글. 화면에서 잘리지 않은 원문을 보여 주기 위해 쓴다.
+
+    요지의 [1], [2] 항목은 새 문단으로 시작한다. 조문의 두 번째 조각부터 붙은 머리말(chunker.article_chunks)은 뗀다.
+    """
+    out: dict[str, str] = {}
+    for n, c in enumerate(chunks):
+        text = c["text"]
+        if c["section"] == "article" and n > 0:
+            head = f"{c['citation']}({c['title']}) " if c.get("title") else f"{c['citation']} "
+            text = text.removeprefix(head)
+        prev = out.get(c["section"])
+        if prev is None:
+            out[c["section"]] = text
+        else:
+            out[c["section"]] = f"{prev}\n\n{text}" if _ITEM_START.match(text) else f"{prev} {text}"
+    return out
+
+
 # ── 모델·색인 로딩 ─────────────────────────────────────
 @lru_cache(maxsize=1)
 def get_kiwi() -> Any:
@@ -193,6 +215,9 @@ class SubIndex:
         self.faiss = faiss.read_index(str(path / "emb.faiss"))
         with (path / "tokens.jsonl").open(encoding="utf-8") as f:
             self.bm25 = SparseBM25([json.loads(l) for l in f])
+        self.doc_chunks: dict[str, list[int]] = {}      # 문서 → 청크 번호 (화면에 전체 글을 보여 줄 때)
+        for i, c in enumerate(self.chunks):
+            self.doc_chunks.setdefault(c["doc_id"], []).append(i)
 
     def rank(self, qvec, qtoks: list[str], n: int) -> list[list[int]]:
         import numpy as np
@@ -213,6 +238,11 @@ class Searcher:
         for i, c in enumerate(self.law.chunks):
             self.law_first_chunk.setdefault(c["citation"], i)
         self.prec_refs = load_prec_refs(PRECEDENTS)
+
+    def full_doc(self, doc_type: str, doc_id: str) -> dict[str, str]:
+        """판례('prec')·조문('law') 한 건의 종류별 전체 글 (검색 결과에는 상위 청크 2개만 붙어 있다)."""
+        sub = self.prec if doc_type == "prec" else self.law
+        return join_doc([sub.chunks[i] for i in sub.doc_chunks.get(doc_id, [])])
 
     @staticmethod
     def _rank_docs(sub: SubIndex, rankings: list[list[int]], domains: list[str] | None, k: int) -> list[dict]:

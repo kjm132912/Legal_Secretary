@@ -1,7 +1,7 @@
 """검색 순수 로직 테스트 (모델·색인 없이)."""
 from __future__ import annotations
 
-from search import group_by_doc, passes_filter, rrf_fuse, tokens_from_morphs
+from search import group_by_doc, join_doc, passes_filter, rrf_fuse, tokens_from_morphs
 
 
 def test_tokens_keep_content_words_and_case_no() -> None:
@@ -113,3 +113,16 @@ def test_sparse_bm25_matches_rank_bm25() -> None:
     ref, sp = BM25Okapi(corpus), SparseBM25(corpus)
     for q in (["보증금", "반환"], ["반환", "반환", "임차인"], ["없는단어"], ["폭행", "없는단어", "모욕"], []):
         assert np.allclose(ref.get_scores(q), sp.get_scores(q)), q
+
+
+def test_join_doc_rebuilds_full_text_per_section():
+    prec = [{"section": "summary", "text": "[1] 가는 나이다. 다는"},
+            {"section": "summary", "text": "라이다."},
+            {"section": "summary", "text": "[2] 마는 바이다."},
+            {"section": "holding", "text": "[1] 가의 성부"}]
+    assert join_doc(prec) == {"summary": "[1] 가는 나이다. 다는 라이다.\n\n[2] 마는 바이다.",
+                              "holding": "[1] 가의 성부"}
+    law = [{"section": "article", "text": "제1조(목적) ① 첫 항", "citation": "민법 제1조", "title": "목적"},
+           {"section": "article", "text": "민법 제1조(목적) ② 둘째 항", "citation": "민법 제1조", "title": "목적"}]
+    assert join_doc(law) == {"article": "제1조(목적) ① 첫 항 ② 둘째 항"}
+    assert join_doc([]) == {}
