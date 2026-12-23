@@ -10,6 +10,7 @@
     python collect.py build              # 네트워크 없이 data/raw → data/processed 재생성 (파서 수정 후)
     python collect.py domains            # 분야 목록
     python collect.py stats              # 수집 현황 (분야별)
+    python collect.py procedure          # 절차법 → data/processed/procedure_articles.jsonl (AI 판단 전용, 검색 색인에는 안 들어감)
 
 중간에 끊겨도 다시 실행하면 이미 받은 판례는 건너뜁니다.
 """
@@ -76,9 +77,15 @@ def law_domains() -> dict[str, list[str]]:
 
 def cmd_laws(api: LawAPI, domains: list[str], refresh: bool) -> None:
     wanted = {law for d in domains for law in config.DOMAINS[d]["laws"]}
-    (RAW / "laws").mkdir(parents=True, exist_ok=True)
-    for name in sorted(wanted):
-        path = RAW / "laws" / f"{name}.json"
+    download_laws(api, sorted(wanted), RAW / "laws", refresh)
+    build_law_articles()
+
+
+def download_laws(api: LawAPI, names: list[str], folder: Path, refresh: bool) -> None:
+    """법령 본문 원본을 folder/<법령명>.json으로 받는다. 이미 받은 법령은 건너뛴다."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        path = folder / f"{name}.json"
         if path.exists() and not refresh:
             print(f"⏭️  {name}: 이미 받음 (새로 받으려면 --refresh)")
             continue
@@ -93,7 +100,6 @@ def cmd_laws(api: LawAPI, domains: list[str], refresh: bool) -> None:
             print(f"📘 {meta['name']} (시행 {meta['effective']}) — 조문 {len(arts)}개")
         except LawAPIError as e:
             print(f"❌ {name}: {e}")
-    build_law_articles()
 
 
 def keep_articles(arts: list[dict], only: tuple[str, ...] | None) -> list[dict]:
@@ -116,6 +122,22 @@ def build_law_articles() -> None:
 
 
 # ── precs ─────────────────────────────────────────────
+def procedure_rows(law: str, arts: list[dict]) -> list[dict]:
+    """절차법 조문 중 config.PROCEDURE_ARTICLES에 고른 것만 남기고 붙일 분야를 태그한다."""
+    domains = config.PROCEDURE_DOMAINS.get(law, list(config.DOMAINS))
+    return [{**a, "domains": domains} for a in keep_articles(arts, config.PROCEDURE_ARTICLES.get(law, ()))]
+
+
+def build_procedure_articles() -> None:
+    """받아 둔 절차법 원본 → procedure_articles.jsonl (AI 판단 전용, 검색 색인에는 넣지 않는다)."""
+    rows: list[dict] = []
+    for f in sorted((RAW / "procedure_laws").glob("*.json")):
+        _, arts = parse_law_articles(json.loads(f.read_text(encoding="utf-8")))
+        rows.extend(procedure_rows(f.stem, arts))
+    write_jsonl(OUT / "procedure_articles.jsonl", rows)
+    print(f"→ {OUT / 'procedure_articles.jsonl'} ({len(rows)}개 조문)")
+
+
 def search_jobs(cfg: dict) -> list[tuple[str, dict]]:
     """분야 설정 → 판례 목록 검색 작업 [(종류, search_precedents 인자)]."""
     sup = cfg.get("supreme_only", False)
@@ -240,7 +262,7 @@ def cmd_stats() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="국가법령정보 법령·판례 수집기")
-    ap.add_argument("cmd", choices=["check", "domains", "laws", "precs", "all", "build", "stats"])
+    ap.add_argument("cmd", choices=["check", "domains", "laws", "precs", "all", "build", "stats", "procedure"])
     ap.add_argument("-d", "--domain", action="append",
                     help="수집할 분야 (여러 번 지정 가능, 생략 시 전체). 예: -d 임대차 -d '지인 간 돈거래'")
     ap.add_argument("--refresh", action="store_true", help="이미 받은 법령도 다시 받기 (법 개정 반영)")
@@ -250,6 +272,8 @@ def main() -> None:
     if args.cmd == "build":   # 네트워크 없이 data/raw → data/processed 재생성 (파서 수정 후)
         build_law_articles()
         build_precedents()
+        if (RAW / "procedure_laws").exists():
+            build_procedure_articles()
         return
     if args.cmd == "domains":
         for d, c in config.DOMAINS.items():
@@ -267,6 +291,9 @@ def main() -> None:
             cmd_laws(api, domains, args.refresh)
         if args.cmd in ("precs", "all"):
             cmd_precs(api, domains)
+        if args.cmd == "procedure":
+            download_laws(api, config.PROCEDURE_LAWS, RAW / "procedure_laws", args.refresh)
+            build_procedure_articles()
     except LawAPIError as e:
         print(f"❌ {e}")
         print("   인증값(OC)과 open.law.go.kr에 등록한 IP/도메인을 확인하세요.")

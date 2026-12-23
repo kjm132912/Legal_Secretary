@@ -1,4 +1,4 @@
-from collect import keep_articles, search_jobs
+from collect import keep_articles, procedure_rows, search_jobs
 
 
 def test_keep_articles_filters_listed_only():
@@ -24,3 +24,13 @@ def test_search_jobs_supreme_keywords_ignore_domain_setting():
 def test_search_jobs_without_supreme_keywords():
     cfg = {"ref_laws": [], "keywords": ["모욕죄"], "supreme_only": True}
     assert search_jobs(cfg) == [("본문키워드", {"query": "모욕죄", "search": 2, "supreme_only": True})]
+
+
+def test_procedure_rows_keeps_chosen_articles_with_domains():
+    import config
+    arts = [{"article": "제230조", "citation": "형사소송법 제230조"}, {"article": "제1조", "citation": "형사소송법 제1조"}]
+    rows = procedure_rows("형사소송법", arts)
+    assert [r["article"] for r in rows] == ["제230조"]                  # 고른 조문만
+    assert rows[0]["domains"] == config.PROCEDURE_DOMAINS["형사소송법"]   # 형사 절차는 형사 분야에만
+    civil = procedure_rows("민사조정법", [{"article": "제2조", "citation": "민사조정법 제2조"}])
+    assert civil[0]["domains"] == list(config.DOMAINS)                   # 지정이 없으면 전체 분야
