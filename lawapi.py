@@ -137,9 +137,10 @@ class LawAPI:
                 return
             page += 1
 
-    def get_precedent(self, prec_id: str) -> dict:
-        data = self._get(SERVICE_URL, {"target": "prec", "ID": prec_id})
-        return parse_prec_detail(data)
+    # 미사용: collect.py는 원본 저장을 위해 _get을 직접 호출
+    # def get_precedent(self, prec_id: str) -> dict:
+    #     data = self._get(SERVICE_URL, {"target": "prec", "ID": prec_id})
+    #     return parse_prec_detail(data)
 
     # 법령 ─────────────────────────────────────────────
     def search_laws(self, name: str) -> list[dict]:
