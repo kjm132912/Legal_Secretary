@@ -50,7 +50,7 @@ llm.py           # LLM 호출: "groq:" 접두사 = Groq, 없으면 Gemini. JSON 
 answer.py        # 재작성 → 검색 → 답변 → [판례N]/[조문N] 치환 + 인용 검증 (CLI)
 app.py           # Streamlit 화면
 evaluate.py      # 평가 질문셋 측정 (① 검색 ② 재작성+검색 ③ 답변, 이어받기)
-compare_rewrite.py, compare_answer.py  # 모델 비교 (데모 질문)
+archive/         # 끝난 일회용 스크립트 (compare_rewrite.py, compare_answer.py: 모델 비교)
 eval/            # 평가 질문셋(questions.jsonl/md, 정답 기준 포함)과 결과(results.*)
 tests/           # pytest (API는 mock)
 docs/개발기록.md  # 처음 작성한 코드를 고친 내역 (기획서·발표용)

@@ -1,7 +1,7 @@
 """재작성 모델 비교: 데모 질문마다 모델별 재작성 결과, 그 결과로 검색한 판례·조문, 토큰·지연을 저장한다.
 
-사용법:
-    python compare_rewrite.py docs/baseline/rewrite gemini-3.5-flash-lite groq:openai/gpt-oss-120b
+사용법 (일회용, 보관용 — 루트 모듈을 쓰므로 프로젝트 루트에서 PYTHONPATH를 지정):
+    $env:PYTHONPATH="."; python archive/compare_rewrite.py docs/baseline/rewrite gemini-3.5-flash-lite groq:openai/gpt-oss-120b
     → docs/baseline/rewrite.json, docs/baseline/rewrite.md
 
 호출 수 = 질문 6개 × 모델 수 (재작성만, 답변 생성은 하지 않음)

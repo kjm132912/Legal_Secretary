@@ -1,7 +1,7 @@
 """답변 모델 비교: 같은 질문·같은 근거로 모델별 답변, 지운 문장 수, 토큰·지연을 저장한다.
 
-사용법:
-    python compare_answer.py docs/baseline/answer gemini-4-hydrogen groq:qwen/qwen3.8-27b
+사용법 (일회용, 보관용 — 루트 모듈을 쓰므로 프로젝트 루트에서 PYTHONPATH를 지정):
+    $env:PYTHONPATH="."; python archive/compare_answer.py docs/baseline/answer gemini-4-hydrogen groq:qwen/qwen3.8-27b
     → docs/baseline/answer.json, docs/baseline/answer.md
 
 호출 수 = 질문마다 재작성 1회 + 질문 수 × 모델 수
