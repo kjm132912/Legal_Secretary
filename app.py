@@ -218,32 +218,32 @@ def show_result(res: dict, judge_model: str) -> None:
     show_process(res)
 
 
-def search_and_answer(question: str, model: str, judge_model: str) -> None:
-    """검색 → 근거 먼저 표시 → 답변. 끝나면 결과를 session_state에 저장한다."""
+def search_and_answer(question: str, model: str, judge_model: str, status) -> None:
+    """검색 → 근거 먼저 표시 → 답변. 끝나면 결과를 session_state에 저장한다.
+    진행 안내는 결과 위 고정 자리(status)에 띄운다. 답변 칸에 띄우면 직전 답변이 바로 지워지기 때문이다.
+    직전 답변·근거는 새 답변·근거가 그려질 때까지 흐리게 남는다."""
     st.session_state.pop("result", None)
+    status.info("🔎 비슷한 판례와 관련 조문을 찾는 중입니다.")
     st.divider()
     left, right = st.columns([3, 2], gap="large")     # 휴대폰에서는 답변 → 근거 순으로 쌓인다
-    with left:
-        answer_box = st.empty()     # 근거를 먼저 보여 주고 답변이 오면 채운다
-    answer_box.info("🔎 비슷한 판례와 관련 조문을 찾는 중입니다.")
     searcher = get_searcher()
     res: dict = {"question": question}
 
     def on_sources(rw, precs: list[dict], laws: list[dict]) -> None:
         res.update(rewrite=rw, precs=precs, laws=laws)
-        answer_box.info("✍️ 찾은 근거로 답변을 작성하는 중입니다. 근거 자료를 먼저 확인해 보세요.")
+        status.info("✍️ 찾은 근거로 답변을 작성하는 중입니다. 근거 자료를 먼저 확인해 보세요.")
         with right:
             show_sources(searcher, precs, laws)
 
     llm = LLM()
     try:
-        with left, st.spinner("답변을 만드는 중..."):
-            out = run(question, searcher, llm, answer_model=model, on_sources=on_sources)
+        out = run(question, searcher, llm, answer_model=model, on_sources=on_sources)
     except Exception as e:      # API 오류(503·429 등)를 화면에 그대로 알린다
-        answer_box.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
+        status.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
         return
 
-    with answer_box.container():
+    status.empty()
+    with left:
         show_answer(out)
         show_help(res["rewrite"].domains)
     res.update(out=out, usage=list(llm.usage))
@@ -286,8 +286,10 @@ def main() -> None:
     with right:
         guide_panel()
 
+    # 진행 안내 자리. 화면이 다시 실행될 때마다 같은 위치에 두어야 아래 결과 칸의 위치가 바뀌지 않는다
+    status = st.empty()
     if submitted and question.strip():
-        search_and_answer(question.strip(), model, judge_model)
+        search_and_answer(question.strip(), model, judge_model, status)
         return
     if submitted:
         st.warning("상황을 적어 주세요.")

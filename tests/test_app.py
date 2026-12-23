@@ -132,6 +132,13 @@ def test_answer_stays_after_other_interaction(monkeypatch) -> None:
     assert any("상황 설명" in m.value for m in at.markdown)
 
 
+def test_progress_notice_cleared_after_answer(monkeypatch) -> None:
+    at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")
+    at = _ask(at, "돈을 빌려줬는데 안 갚아요")          # 이어서 새로 검색해도
+    assert not at.info                                  # 진행 안내는 답변이 나오면 사라진다
+    assert sum("상황 설명" in m.value for m in at.markdown) == 1     # 답변은 하나만
+
+
 def test_help_orgs_for_question_domains(monkeypatch) -> None:
     at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")          # 가짜 재작성 분야: 임대차
     md = "\n".join(m.value for m in at.markdown)
