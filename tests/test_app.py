@@ -120,3 +120,13 @@ def test_answer_stays_after_other_interaction(monkeypatch) -> None:
     assert any(m.value.startswith("## 근거 판례") for m in at.markdown)
     at.pills[0].set_value("층간소음").run()
     assert any("상황 설명" in m.value for m in at.markdown)
+
+
+def test_help_orgs_for_question_domains(monkeypatch) -> None:
+    at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")          # 가짜 재작성 분야: 임대차
+    md = "\n".join(m.value for m in at.markdown)
+    assert "도움받을 곳" in md
+    assert "대한법률구조공단" in md and "주택임대차분쟁조정위원회" in md     # 공통 + 분야 기관
+    assert "고용노동부" not in md                                          # 다른 분야 기관은 없음
+    at.text_area[0].input("").run()
+    assert any("주택임대차분쟁조정위원회" in m.value for m in at.markdown)   # 결과를 다시 그려도 남는다

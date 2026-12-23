@@ -40,6 +40,26 @@ CSS = ("<style>[data-testid='stMainBlockContainer']{max-width:1400px;padding-top
        "[data-testid='stDialog']{backdrop-filter:blur(6px)}</style>")
 
 
+def org_line(o: dict[str, str]) -> str:
+    """상담 기관 한 줄: 이름(링크) + 전화 + 설명."""
+    name = f"[{o['name']}]({o['url']})" if o["url"] else o["name"]
+    phone = f" ☎ {o['phone']}" if o["phone"] else ""
+    return f"- **{name}**{phone}  \n  :gray[{o['desc']}]"
+
+
+def show_help(domains: list[str]) -> None:
+    """답변 아래 '도움받을 곳': 공통 기관 + 질문 분야 기관 (같은 기관은 한 번만)."""
+    orgs, seen = [], set()
+    for key in ["공통", *domains]:
+        for o in config.HELP_ORGS.get(key, []):
+            if o["name"] not in seen:
+                seen.add(o["name"])
+                orgs.append(o)
+    with st.container(border=True):
+        st.markdown("#### 도움받을 곳")
+        st.markdown("\n".join(org_line(o) for o in orgs))
+
+
 def guide_panel() -> None:
     """첫 화면 오른쪽 칸: 이용 순서 안내 (입력칸 옆 빈 공간을 채운다)."""
     with st.container(border=True):
@@ -47,6 +67,7 @@ def guide_panel() -> None:
         st.markdown("1. 겪고 있는 상황을 평소 말투로 적습니다.\n"
                     "2. 비슷한 판례와 관련 법 조문을 찾습니다.\n"
                     "3. 찾은 근거만으로 설명하고, 인용한 사건번호·조문이 실제 근거에 있는지 대조합니다.")
+        st.markdown("직접 상담이 필요하면\n\n" + "\n".join(org_line(o) for o in config.HELP_ORGS["공통"]))
 
 
 def intro() -> None:
@@ -151,6 +172,7 @@ def show_result(res: dict) -> None:
         show_sources(get_searcher(), res["precs"], res["laws"])
     with left:
         show_answer(res["out"])
+        show_help(res["rewrite"].domains)
     show_process(res)
 
 
@@ -181,6 +203,7 @@ def search_and_answer(question: str, model: str) -> None:
 
     with answer_box.container():
         show_answer(out)
+        show_help(res["rewrite"].domains)
     res.update(out=out, usage=list(llm.usage))
     st.session_state["result"] = res
     show_process(res)
