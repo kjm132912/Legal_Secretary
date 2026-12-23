@@ -10,18 +10,24 @@ def _run(monkeypatch, password: str) -> AppTest:
     return AppTest.from_file(APP, default_timeout=30).run()
 
 
+def _has_question_box(at: AppTest) -> bool:
+    return any(t.key == "question" for t in at.text_area)     # 배경의 흐린 입력칸(question_preview)은 제외
+
+
 def test_password_gate_blocks_until_correct(monkeypatch) -> None:
     at = _run(monkeypatch, "secret")
-    assert len(at.text_area) == 0                   # 질문 입력창이 아직 없다
+    assert not _has_question_box(at)                # 질문 입력창이 아직 없다
+    assert at.text_area[0].disabled                 # 팝업 뒤 배경은 쓸 수 없는 모양뿐
     at.text_input[0].input("secret").run()
-    assert len(at.text_area) == 0                   # 입력만 하고 확인을 누르지 않으면 열리지 않는다
+    assert not _has_question_box(at)                # 입력만 하고 확인을 누르지 않으면 열리지 않는다
     at.text_input[0].input("wrong")
     at.button[0].click().run()
     assert at.error and "맞지 않습니다" in at.error[0].value
-    assert len(at.text_area) == 0
+    assert not _has_question_box(at)
     at.text_input[0].input("secret")
     at.button[0].click().run()
-    assert len(at.text_area) == 1                   # 맞히고 확인을 누르면 화면이 열린다
+    assert _has_question_box(at)                    # 맞히고 확인을 누르면 화면이 열린다
+    assert len(at.text_input) == 0                  # 팝업이 닫혔다
 
 
 def test_no_password_opens_directly(monkeypatch) -> None:
@@ -39,14 +45,15 @@ def test_example_pill_fills_question(monkeypatch) -> None:
     assert at.text_area[0].value == "윗집 층간소음 때문에 너무 힘들어요. 손해배상 받을 수 있나요"
 
 
-def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
+def _fake_app(monkeypatch) -> AppTest:
     import llm
     import search
     from llm import Answer, Rewrite
     from tests.test_answer import LAWS, PRECS
 
     class FakeLLM:
-        usage: list = []
+        def __init__(self):
+            self.usage: list = []
 
         def rewrite(self, q):
             return Rewrite(query="재작성", domains=["임대차"], terms=["보증금"])
@@ -55,15 +62,30 @@ def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
             return Answer(situation="상황 설명", laws="조문 설명[조문1].", precedents="판례 설명[판례1].",
                           considerations="고려 사항")
 
+    precs = [{**p, "doc_id": f"p{i}"} for i, p in enumerate(PRECS)]
+    laws = [{**l, "doc_id": f"l{i}"} for i, l in enumerate(LAWS)]
+    full = {"p0": {"holding": "판시사항 전체", "summary": "판결요지 전체"}, "l0": {"article": "조문 전체"}}
+
     class FakeSearcher:
         def search_many(self, queries, law_terms=()):
-            return {"precedents": PRECS, "laws": LAWS}
+            return {"precedents": precs, "laws": laws}
+
+        def full_doc(self, doc_type, doc_id):
+            return full.get(doc_id, {})
 
     monkeypatch.setattr(search, "Searcher", FakeSearcher)
     monkeypatch.setattr(llm, "LLM", FakeLLM)
-    at = _run(monkeypatch, "")
-    at.text_area[0].input("보증금을 못 받았어요").run()
-    at.button[0].click().run()
+    return _run(monkeypatch, "")
+
+
+def _ask(at: AppTest, q: str) -> AppTest:
+    at.text_area[0].input(q)
+    return at.button[0].click().run()
+
+
+def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
+    from tests.test_answer import LAWS, PRECS
+    at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")
     md = [m.value for m in at.markdown]
     assert any("상황 설명" in m for m in md)                          # 답변 자리가 채워졌다
     assert f"## 근거 판례 {len(PRECS)}건" in md and f"## 관련 조문 {len(LAWS)}개" in md
@@ -72,3 +94,29 @@ def test_shows_sources_and_answer_with_fakes(monkeypatch) -> None:
     assert any("검색 과정" in l for l in labels)
     assert any(f"{PRECS[0]['court']} {PRECS[0]['case_no']}" in l and "선고" in l for l in labels)   # 판례마다 토글
     assert any(LAWS[0]["citation"] in l for l in labels)                                          # 조문마다 토글
+
+
+def test_source_cards_show_full_text(monkeypatch) -> None:
+    from tests.test_answer import PRECS
+    at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")
+    md = [m.value for m in at.markdown]
+    assert "**판시사항** 판시사항 전체" in md and "**판결요지** 판결요지 전체" in md    # 잘리지 않은 전체 글
+    assert md.index("**판시사항** 판시사항 전체") < md.index("**판결요지** 판결요지 전체")
+    assert f"**판시사항** {PRECS[1]['chunks'][0]['text']}" in md      # 전체 글이 없으면 검색된 부분
+    assert "조문 전체" in md
+
+
+def test_empty_submit_shows_notice(monkeypatch) -> None:
+    at = _fake_app(monkeypatch)
+    at.button[0].click().run()                      # 버튼은 늘 켜져 있다
+    assert at.warning and "상황을 적어 주세요" in at.warning[0].value
+    assert not any("상황 설명" in m.value for m in at.markdown)
+
+
+def test_answer_stays_after_other_interaction(monkeypatch) -> None:
+    at = _ask(_fake_app(monkeypatch), "보증금을 못 받았어요")
+    at.text_area[0].input("").run()                 # 입력칸을 지워 화면이 다시 실행돼도
+    assert any("상황 설명" in m.value for m in at.markdown)              # 직전 답변과 근거가 남는다
+    assert any(m.value.startswith("## 근거 판례") for m in at.markdown)
+    at.pills[0].set_value("층간소음").run()
+    assert any("상황 설명" in m.value for m in at.markdown)

@@ -24,22 +24,6 @@ def get_searcher() -> Searcher:
     return Searcher()
 
 
-def check_password() -> bool:
-    """.env에 PASS_WORD가 있으면 비밀번호를 맞혀야 화면을 연다 (외부 공유용). 없으면 그대로 연다."""
-    expected = os.environ.get("PASS_WORD", "")
-    if not expected or st.session_state.get("authed"):
-        return True
-    with st.form("login"):
-        pw = st.text_input("비밀번호", type="password")
-        submitted = st.form_submit_button("확인")
-    if submitted:
-        if hmac.compare_digest(pw.encode(), expected.encode()):
-            st.session_state["authed"] = True
-            st.rerun()
-        st.error("비밀번호가 맞지 않습니다.")
-    return False
-
-
 SECTION_LABEL = {"summary": "판결요지", "holding": "판시사항", "full_text": "판결문 일부"}
 
 # 예시 질문 (demo_search.py의 데모 질문에서 골랐다)
@@ -51,11 +35,49 @@ EXAMPLES = {
 }
 
 
-def doc_card(title: str, sub: str, chunks: list[dict], labeled: bool) -> None:
-    """근거 판례·조문 한 건: 제목만 보이는 토글, 펼치면 찾은 부분 전체 (여러 건이어도 화면이 길어지지 않게)."""
-    with st.expander(f"**{title}** :gray[:small[{sub}]]" if sub else f"**{title}**"):
-        for c in chunks:
-            st.write(f"**{SECTION_LABEL.get(c['section'], '')}** {c['text']}" if labeled else c["text"])
+# 본문 폭 제한(PC 넓은 화면에서 한 줄이 너무 길지 않게) + 비밀번호 팝업 뒤 배경 흐림
+CSS = ("<style>[data-testid='stMainBlockContainer']{max-width:1200px}"
+       "[data-testid='stDialog']{backdrop-filter:blur(6px)}</style>")
+
+
+def intro() -> None:
+    st.write("겪고 있는 생활 법률 문제를 문장으로 적으면, 비슷한 판례와 관련 조문을 찾아 근거와 함께 설명합니다.")
+    st.caption("법령·판례 데이터 출처: 법제처 국가법령정보센터")
+
+
+@st.dialog("비밀번호 확인", dismissible=False)
+def password_dialog(expected: str) -> None:
+    with st.form("login", border=False):
+        pw = st.text_input("외부 공유용 비밀번호를 입력해 주세요", type="password")
+        submitted = st.form_submit_button("확인", type="primary", width="stretch")
+    if submitted:
+        if hmac.compare_digest(pw.encode(), expected.encode()):
+            st.session_state["authed"] = True
+            st.rerun()
+        st.error("비밀번호가 맞지 않습니다.")
+
+
+def check_password() -> bool:
+    """.env에 PASS_WORD가 있으면 비밀번호를 맞혀야 화면을 연다 (외부 공유용). 없으면 그대로 연다.
+
+    맞히기 전에는 팝업 뒤에 화면 모양(소개, 빈 입력칸, 예시)만 흐리게 보여 주고 검색 기능은 만들지 않는다.
+    """
+    expected = os.environ.get("PASS_WORD", "")
+    if not expected or st.session_state.get("authed"):
+        return True
+    intro()
+    st.pills("예시 질문", list(EXAMPLES), key="example_preview", disabled=True)
+    st.text_area("상황을 적어 주세요", height=120, key="question_preview", disabled=True)
+    password_dialog(expected)
+    return False
+
+
+def doc_card(title: str, sub: str, parts: list[tuple[str, str]]) -> None:
+    """근거 판례·조문 한 건: 제목만 보이는 토글, 펼치면 전체 글 (여러 건이어도 화면이 길어지지 않게).
+    parts: (굵게 붙일 이름, 글) 목록. 이름이 빈 문자열이면 글만."""
+    with st.expander(f"**{title}**  \n:gray[:small[{sub}]]" if sub else f"**{title}**"):
+        for label, text in parts:
+            st.write(f"**{label}** {text}" if label else text)
 
 
 def fmt_date(d: str) -> str:
@@ -63,14 +85,22 @@ def fmt_date(d: str) -> str:
     return f"{d[:4]}.{d[4:6]}.{d[6:]}" if len(d) == 8 and d.isdigit() else d
 
 
-def show_sources(precs: list[dict], laws: list[dict]) -> None:
+def prec_parts(searcher: Searcher, p: dict) -> list[tuple[str, str]]:
+    """판시사항 → 판결요지 전체. 요지가 없는 하급심은 전문이 너무 길어 검색에 걸린 부분만 보여 준다."""
+    full = searcher.full_doc("prec", p["doc_id"])
+    parts = [(SECTION_LABEL[s], full[s]) for s in ("holding", "summary") if full.get(s)]
+    return parts or [(SECTION_LABEL.get(c["section"], ""), c["text"]) for c in p["chunks"]]
+
+
+def show_sources(searcher: Searcher, precs: list[dict], laws: list[dict]) -> None:
     st.markdown(f"## 근거 판례 {len(precs)}건")
     for p in precs:
-        doc_card(f"{p['court']} {p['case_no']}", f"{fmt_date(p['date'])} 선고 {p['case_name']}", p["chunks"],
-                 labeled=True)
+        doc_card(f"{p['court']} {p['case_no']}", f"{fmt_date(p['date'])} 선고 {p['case_name']}",
+                 prec_parts(searcher, p))
     st.markdown(f"## 관련 조문 {len(laws)}개")
     for l in laws:
-        doc_card(f"{l['citation']} {l.get('title', '')}".strip(), "", l["chunks"], labeled=False)
+        text = searcher.full_doc("law", l["doc_id"]).get("article") or " ".join(c["text"] for c in l["chunks"])
+        doc_card(f"{l['citation']} {l.get('title', '')}".strip(), "", [("", text)])
 
 
 def verify_badge(removed: list[str]) -> None:
@@ -81,69 +111,101 @@ def verify_badge(removed: list[str]) -> None:
         st.badge("모든 인용을 검색된 근거와 대조했습니다", icon=":material/verified:", color="red")
 
 
+def show_answer(out: dict) -> None:
+    verify_badge(out["removed"])
+    st.markdown(out["markdown"])
+
+
+def show_process(res: dict) -> None:
+    with st.expander("검색 과정 보기 (재작성한 질문, 지운 문장, 호출 기록)"):
+        rw = res["rewrite"]
+        st.write(f"재작성: {rw.query}")
+        st.write(f"분류 분야: {', '.join(rw.domains)}")
+        st.write(f"법률 용어(조문 검색용): {', '.join(rw.terms)}")
+        st.write(f"인용 검증으로 지운 문장: {len(res['out']['removed'])}개")
+        for s in res["out"]["removed"]:
+            st.write(f"- {s}")
+        for u in res["usage"]:
+            st.write(f"{u['schema']} · {u['model']} · {u['seconds']}초 · 입력 {u['prompt_tokens']} / "
+                     f"출력 {u['output_tokens']} / 생각 {u['thoughts_tokens']} 토큰")
+
+
+def show_result(res: dict) -> None:
+    """저장해 둔 직전 결과를 다시 그린다 (입력칸을 고치는 등 화면이 다시 실행돼도 답변이 사라지지 않게)."""
+    st.divider()
+    left, right = st.columns([3, 2], gap="large")
+    with right:
+        show_sources(get_searcher(), res["precs"], res["laws"])
+    with left:
+        show_answer(res["out"])
+    show_process(res)
+
+
+def search_and_answer(question: str, model: str) -> None:
+    """검색 → 근거 먼저 표시 → 답변. 끝나면 결과를 session_state에 저장한다."""
+    st.session_state.pop("result", None)
+    st.divider()
+    left, right = st.columns([3, 2], gap="large")     # 휴대폰에서는 답변 → 근거 순으로 쌓인다
+    with left:
+        answer_box = st.empty()     # 근거를 먼저 보여 주고 답변이 오면 채운다
+    answer_box.info("🔎 비슷한 판례와 관련 조문을 찾는 중입니다.")
+    searcher = get_searcher()
+    res: dict = {}
+
+    def on_sources(rw, precs: list[dict], laws: list[dict]) -> None:
+        res.update(rewrite=rw, precs=precs, laws=laws)
+        answer_box.info("✍️ 찾은 근거로 답변을 작성하는 중입니다. 근거 자료를 먼저 확인해 보세요.")
+        with right:
+            show_sources(searcher, precs, laws)
+
+    llm = LLM()
+    try:
+        with left, st.spinner("답변을 만드는 중..."):
+            out = run(question, searcher, llm, answer_model=model, on_sources=on_sources)
+    except Exception as e:      # API 오류(503·429 등)를 화면에 그대로 알린다
+        answer_box.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
+        return
+
+    with answer_box.container():
+        show_answer(out)
+    res.update(out=out, usage=list(llm.usage))
+    st.session_state["result"] = res
+    show_process(res)
+
+
 def fill_example() -> None:
     if st.session_state.get("example"):
         st.session_state["question"] = EXAMPLES[st.session_state["example"]]
 
 
 def main() -> None:
-    # PC 넓은 화면에서 한 줄이 너무 길어지지 않게 본문 폭만 제한한다
-    st.markdown("<style>[data-testid='stMainBlockContainer']{max-width:1200px}</style>", unsafe_allow_html=True)
+    st.markdown(CSS, unsafe_allow_html=True)
     st.title("판례비서")
     if not check_password():
         return
-    st.write("겪고 있는 생활 법률 문제를 문장으로 적으면, 비슷한 판례와 관련 조문을 찾아 근거와 함께 설명합니다.")
-    st.caption("법령·판례 데이터 출처: 법제처 국가법령정보센터")
+    intro()
 
     with st.sidebar:
         model = st.selectbox("답변 모델", config.ANSWER_MODEL_CHOICES,
                              index=config.ANSWER_MODEL_CHOICES.index(config.ANSWER_MODEL))
         st.caption(f"질문 재작성: {config.REWRITE_MODEL}")
 
-    question = st.text_area("상황을 적어 주세요", height=120, key="question",
-                            placeholder="예: 전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요")
+    # 폼 안 위젯에는 콜백을 달 수 없어 예시는 폼 밖(위)에 둔다
     st.pills("예시 질문", list(EXAMPLES), key="example", on_change=fill_example)
+    # 입력칸 글자는 포커스가 빠지거나 제출할 때만 서버로 오므로, 버튼은 늘 켜 두고 빈칸은 제출 뒤에 안내한다
+    with st.form("ask", border=False):
+        question = st.text_area("상황을 적어 주세요", height=120, key="question",
+                                placeholder="예: 전세 계약이 끝났는데 집주인이 보증금을 안 돌려줘요")
+        submitted = st.form_submit_button("찾아보기", type="primary", shortcut="Ctrl+Enter")
     st.caption(f"🔒 {config.PRIVACY_NOTICE}")
-    if not st.button("찾아보기", type="primary", disabled=not question.strip()):
+
+    if submitted and question.strip():
+        search_and_answer(question.strip(), model)
         return
-
-    st.divider()
-    left, right = st.columns([3, 2], gap="large")     # 휴대폰에서는 답변 → 근거 순으로 쌓인다
-    with left:
-        answer_box = st.empty()     # 근거를 먼저 보여 주고 답변이 오면 채운다
-    answer_box.info("🔎 비슷한 판례와 관련 조문을 찾는 중입니다.")
-    log: dict = {}
-
-    def on_sources(rw, precs: list[dict], laws: list[dict]) -> None:
-        log["rewrite"] = rw
-        answer_box.info("✍️ 찾은 근거로 답변을 작성하는 중입니다. 근거 자료를 먼저 확인해 보세요.")
-        with right:
-            show_sources(precs, laws)
-
-    searcher = get_searcher()
-    llm = LLM()
-    try:
-        with left, st.spinner("답변을 만드는 중..."):
-            out = run(question.strip(), searcher, llm, answer_model=model, on_sources=on_sources)
-    except Exception as e:      # API 오류(503·429 등)를 화면에 그대로 알린다
-        answer_box.error(f"답변을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
-        return
-
-    with answer_box.container():
-        verify_badge(out["removed"])
-        st.markdown(out["markdown"])
-
-    with st.expander("검색 과정 보기 (재작성한 질문, 지운 문장, 호출 기록)"):
-        rw = log["rewrite"]
-        st.write(f"재작성: {rw.query}")
-        st.write(f"분류 분야: {', '.join(rw.domains)}")
-        st.write(f"법률 용어(조문 검색용): {', '.join(rw.terms)}")
-        st.write(f"인용 검증으로 지운 문장: {len(out['removed'])}개")
-        for s in out["removed"]:
-            st.write(f"- {s}")
-        for u in llm.usage:
-            st.write(f"{u['schema']} · {u['model']} · {u['seconds']}초 · 입력 {u['prompt_tokens']} / "
-                     f"출력 {u['output_tokens']} / 생각 {u['thoughts_tokens']} 토큰")
+    if submitted:
+        st.warning("상황을 적어 주세요.")
+    if st.session_state.get("result"):
+        show_result(st.session_state["result"])
 
 
 main()
