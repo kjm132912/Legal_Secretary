@@ -7,12 +7,14 @@
 from __future__ import annotations
 
 import hmac
+import json
 import os
+from pathlib import Path
 
 import streamlit as st
 
 import config
-from answer import run
+from answer import judge, procedure_docs, run
 from llm import LLM
 from search import Searcher
 
@@ -22,6 +24,16 @@ st.set_page_config(page_title="판례비서", page_icon="⚖️", layout="wide")
 @st.cache_resource(show_spinner="⏳ 검색 색인 불러오는 중...")
 def get_searcher() -> Searcher:
     return Searcher()
+
+
+@st.cache_resource
+def get_procedure() -> list[dict]:
+    """AI 판단에 붙이는 절차법 조문 (collect.py procedure로 만든다. 없으면 빈 목록)."""
+    path = Path(__file__).parent / "data" / "processed" / "procedure_articles.jsonl"
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(l) for l in f]
 
 
 SECTION_LABEL = {"summary": "판결요지", "holding": "판시사항", "full_text": "판결문 일부"}
@@ -164,7 +176,36 @@ def show_process(res: dict) -> None:
                      f"출력 {u['output_tokens']} / 생각 {u['thoughts_tokens']} 토큰")
 
 
-def show_result(res: dict) -> None:
+def show_judgment(j: dict) -> None:
+    with st.container(border=True):
+        st.markdown("### AI 판단 (참고용)")
+        st.warning("근거 판례·조문만으로 만든 참고 의견입니다. 맹신하지 말고 전문가와 상담하세요.", icon="⚠️")
+        st.caption(f"판단 모델: {j['model']} · 인용 검증으로 지운 문장 {len(j['removed'])}개")
+        st.markdown(j["markdown"])
+
+
+def judgment_area(res: dict, judge_model: str) -> None:
+    """답변이 나온 뒤에만 보이는 'AI 판단 보기' 버튼. 누르면 한 번 만들어 결과에 저장한다."""
+    if "judgment" in res:
+        show_judgment(res["judgment"])
+        return
+    if not st.button("AI 판단 보기 (참고용)", key="judge", icon=":material/balance:",
+                     help="찾은 판례·조문을 바탕으로 유리·불리한 점, 쟁점, 모아야 할 증거, 다음 행동을 정리합니다."):
+        return
+    llm = LLM()
+    try:
+        with st.spinner("AI가 근거를 검토하는 중..."):
+            res["judgment"] = judge(res["question"], res["precs"], res["laws"], res["out"]["markdown"], llm,
+                                    model=judge_model,
+                                    procedure=procedure_docs(get_procedure(), res["rewrite"].domains))
+    except Exception as e:      # API 오류를 화면에 알린다 (버튼은 남아 다시 누를 수 있다)
+        st.error(f"AI 판단을 만들지 못했습니다: {type(e).__name__}: {str(e)[:300]}")
+        return
+    res["usage"] = res["usage"] + llm.usage
+    st.rerun()      # 버튼을 숨기고 저장된 판단을 그린다
+
+
+def show_result(res: dict, judge_model: str) -> None:
     """저장해 둔 직전 결과를 다시 그린다 (입력칸을 고치는 등 화면이 다시 실행돼도 답변이 사라지지 않게)."""
     st.divider()
     left, right = st.columns([3, 2], gap="large")
@@ -173,10 +214,11 @@ def show_result(res: dict) -> None:
     with left:
         show_answer(res["out"])
         show_help(res["rewrite"].domains)
+        judgment_area(res, judge_model)
     show_process(res)
 
 
-def search_and_answer(question: str, model: str) -> None:
+def search_and_answer(question: str, model: str, judge_model: str) -> None:
     """검색 → 근거 먼저 표시 → 답변. 끝나면 결과를 session_state에 저장한다."""
     st.session_state.pop("result", None)
     st.divider()
@@ -185,7 +227,7 @@ def search_and_answer(question: str, model: str) -> None:
         answer_box = st.empty()     # 근거를 먼저 보여 주고 답변이 오면 채운다
     answer_box.info("🔎 비슷한 판례와 관련 조문을 찾는 중입니다.")
     searcher = get_searcher()
-    res: dict = {}
+    res: dict = {"question": question}
 
     def on_sources(rw, precs: list[dict], laws: list[dict]) -> None:
         res.update(rewrite=rw, precs=precs, laws=laws)
@@ -206,6 +248,8 @@ def search_and_answer(question: str, model: str) -> None:
         show_help(res["rewrite"].domains)
     res.update(out=out, usage=list(llm.usage))
     st.session_state["result"] = res
+    with left:
+        judgment_area(res, judge_model)
     show_process(res)
 
 
@@ -225,6 +269,8 @@ def main() -> None:
         model = st.selectbox("답변 모델", config.ANSWER_MODEL_CHOICES,
                              index=config.ANSWER_MODEL_CHOICES.index(config.ANSWER_MODEL))
         st.caption(f"질문 재작성: {config.REWRITE_MODEL}")
+        judge_model = st.selectbox("AI 판단 모델", config.JUDGE_MODEL_CHOICES,
+                                   help="답변 아래 'AI 판단 보기'를 누를 때만 씁니다. Opus가 더 정교하고 비용은 약 2배입니다.")
 
     left, right = st.columns([3, 2], gap="large")     # 휴대폰에서는 입력 → 안내 순으로 쌓인다
     with left:
@@ -240,12 +286,12 @@ def main() -> None:
         guide_panel()
 
     if submitted and question.strip():
-        search_and_answer(question.strip(), model)
+        search_and_answer(question.strip(), model, judge_model)
         return
     if submitted:
         st.warning("상황을 적어 주세요.")
     if st.session_state.get("result"):
-        show_result(st.session_state["result"])
+        show_result(st.session_state["result"], judge_model)
 
 
 main()

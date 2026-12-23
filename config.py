@@ -148,6 +148,11 @@ ANSWER_MODEL = "claude:claude-sonnet-5-5"
 # 화면에서 고를 수 있는 답변 모델 (2026-12-21 비교: docs/baseline/answer.md)
 ANSWER_MODEL_CHOICES = ["gemini-4-hydrogen", "gemini-3.5-flash", "groq:qwen/qwen3.8-27b",
                         "claude:claude-sonnet-5-5", "claude:claude-haiku-5-5"]
+# AI 판단(사용자가 버튼을 눌렀을 때만): 화면에서 고르며 첫 번째가 기본 (2026-12-23)
+JUDGE_MODEL_CHOICES = ["claude:claude-opus-5-5", "claude:claude-sonnet-5-5"]
+JUDGE_MODEL = JUDGE_MODEL_CHOICES[0]
+JUDGE_DISCLAIMER = ("※ 이 판단은 사용자가 요청한 참고 의견입니다. 검색된 판례·조문만 보고 AI가 정리한 것이라 실제 결과와 다를 수 있습니다. "
+                    "맹신하지 말고 변호사나 대한법률구조공단(국번 없이 132) 등 전문가와 상담하세요.")
 CLAUDE_EFFORT = "low"                 # Claude 생각 깊이 (low~max). 답변 속도 우선
 PRIVACY_NOTICE = "이름·주민등록번호·전화번호·주소·계좌번호 같은 개인정보는 입력하지 마세요. 질문은 외부 AI 서비스로 전송됩니다."
 LLM_RETRIES = 3                       # 429·5xx 응답 재시도 횟수

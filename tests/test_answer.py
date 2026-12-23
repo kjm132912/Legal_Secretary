@@ -142,3 +142,36 @@ def test_allowed_citations_include_precedent_ref_articles() -> None:
     assert find_bad_citations("상가건물 임대차보호법 제11조가 적용되지 않는다 (대법원 2010다95062)", allowed) == []
     assert find_bad_citations("민법 제618조", allowed) == []
     assert find_bad_citations("민법 제750조", allowed) == ["민법 제750조"]   # 참조조문에 없는 조문은 여전히 걸러진다
+
+
+def test_procedure_docs_filters_by_domain() -> None:
+    from answer import procedure_docs
+    rows = [{"citation": "형사소송법 제230조", "title": "고소기간", "text": "고소는 ...", "domains": ["폭행·시비"]},
+            {"citation": "민사조정법 제2조", "title": "조정사건", "text": "민사에 관한 ...", "domains": ["임대차", "폭행·시비"]}]
+    docs = procedure_docs(rows, ["임대차"])
+    assert [d["citation"] for d in docs] == ["민사조정법 제2조"]
+    assert docs[0]["chunks"] == [{"section": "article", "text": "민사에 관한 ..."}]
+
+
+def test_judge_cites_procedure_and_removes_unsupported() -> None:
+    from answer import judge
+    from llm import Judgment
+    proc = [{"citation": "민사조정법 제2조", "title": "조정사건", "chunks": [{"section": "article", "text": "조정 신청"}]}]
+    seen = {}
+
+    class FakeLLM:
+        def judge(self, q, sources, answer_md, model):
+            seen.update(sources=sources, answer_md=answer_md, model=model)
+            return Judgment(favorable="보증금 반환 의무가 있습니다[판례1].",
+                            unfavorable="상대가 다툴 수 있습니다. 민법 제999조에 따라 불리합니다.",
+                            issues="계약 종료 여부입니다[조문1].",
+                            evidence="계약서와 이체 내역을 모아 두세요.",
+                            next_steps="법원에 조정을 신청할 수 있습니다[조문3].")
+
+    out = judge("질문", PRECS, LAWS, "## 상황 정리\n기존 답변", FakeLLM(), model="claude:claude-opus-5-5", procedure=proc)
+    assert f"[조문{len(LAWS) + 1}] 민사조정법 제2조(조정사건)" in seen["sources"]   # 절차 조문은 번호를 이어 붙인다
+    assert seen["answer_md"].startswith("## 상황 정리") and seen["model"] == "claude:claude-opus-5-5"
+    assert "(대법원 2010다95062)" in out["markdown"] and "(민사조정법 제2조)" in out["markdown"]
+    assert out["removed"] == ["민법 제999조에 따라 불리합니다."]          # 근거에 없는 조문 문장은 지운다
+    assert "#### 유리한 점" in out["markdown"] and "#### 다음 행동" in out["markdown"]
+    assert "맹신하지 말고" in out["markdown"]                              # 판단 고지문

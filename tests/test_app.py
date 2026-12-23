@@ -62,6 +62,13 @@ def _fake_app(monkeypatch) -> AppTest:
             return Answer(situation="상황 설명", laws="조문 설명[조문1].", precedents="판례 설명[판례1].",
                           considerations="고려 사항")
 
+        def judge(self, q, sources, answer_md, model):
+            from llm import Judgment
+            self.usage.append({"schema": "Judgment", "model": model, "seconds": 1, "prompt_tokens": 1,
+                               "output_tokens": 1, "thoughts_tokens": None})
+            return Judgment(favorable="유리한 사정[판례1].", unfavorable="불리한 사정.", issues="쟁점.",
+                            evidence="이체 내역.", next_steps="상담 신청.")
+
     precs = [{**p, "doc_id": f"p{i}"} for i, p in enumerate(PRECS)]
     laws = [{**l, "doc_id": f"l{i}"} for i, l in enumerate(LAWS)]
     full = {"p0": {"holding": "판시사항 전체", "summary": "판결요지 전체"}, "l0": {"article": "조문 전체"}}
@@ -130,3 +137,17 @@ def test_help_orgs_for_question_domains(monkeypatch) -> None:
     assert "고용노동부" not in md                                          # 다른 분야 기관은 없음
     at.text_area[0].input("").run()
     assert any("주택임대차분쟁조정위원회" in m.value for m in at.markdown)   # 결과를 다시 그려도 남는다
+
+
+def test_judgment_button_only_after_answer(monkeypatch) -> None:
+    at = _fake_app(monkeypatch)
+    assert not any(b.key == "judge" for b in at.button)                   # 답변 전에는 버튼이 없다
+    at = _ask(at, "보증금을 못 받았어요")
+    assert any(b.key == "judge" for b in at.button)
+    at.button(key="judge").click().run()
+    md = "\n".join(m.value for m in at.markdown)
+    assert "AI 판단 (참고용)" in md and "#### 유리한 점" in md and "유리한 사정" in md
+    assert at.warning and "맹신하지 말고" in at.warning[0].value
+    assert not any(b.key == "judge" for b in at.button)                   # 판단을 만든 뒤에는 버튼을 숨긴다
+    at.text_area[0].input("").run()
+    assert any("유리한 사정" in m.value for m in at.markdown)              # 결과와 함께 유지된다

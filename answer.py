@@ -25,6 +25,8 @@ _SENT = re.compile(r"\S.*?(?<!\d)[.!?](?:\s*(?:\([^()]*\)|\[(?:판례|조문)\d+
 
 SECTIONS = (("situation", "상황 정리"), ("laws", "관련 조문"),
             ("precedents", "비슷한 판례"), ("considerations", "고려할 점"))
+JUDGE_SECTIONS = (("favorable", "유리한 점"), ("unfavorable", "불리한 점"), ("issues", "핵심 쟁점"),
+                  ("evidence", "모아야 할 증거"), ("next_steps", "다음 행동"))
 
 
 # ── 순수 로직 ─────────────────────────────────────────
@@ -102,9 +104,27 @@ def clean_section(text: str, allowed: dict[str, set[str]]) -> tuple[str, list[st
     return "\n".join(out_lines).strip(), removed
 
 
-def assemble(sections: dict[str, str], disclaimer: str) -> str:
-    parts = [f"## {title}\n\n{sections[key]}" for key, title in SECTIONS]
+def assemble(sections: dict[str, str], disclaimer: str, defs: tuple = SECTIONS, heading: str = "##") -> str:
+    parts = [f"{heading} {title}\n\n{sections[key]}" for key, title in defs]
     return "\n\n".join(parts) + f"\n\n---\n{disclaimer}\n"
+
+
+def verify(obj: Any, defs: tuple, precs: list[dict], laws: list[dict]) -> tuple[dict[str, str], list[str]]:
+    """LLM 출력의 항목마다 태그를 치환하고, 검색된 근거에 없는 인용이 있는 문장을 지운다."""
+    allowed = allowed_citations(precs, laws)
+    sections, removed = {}, []
+    for key, _ in defs:
+        text, _ = substitute_tags(getattr(obj, key), precs, laws)
+        sections[key], r = clean_section(text, allowed)
+        removed += r
+    return sections, removed
+
+
+def procedure_docs(rows: list[dict], domains: list[str]) -> list[dict]:
+    """절차법 조문(procedure_articles.jsonl) → 검색 조문과 같은 형태. 질문 분야에 해당하는 것만."""
+    return [{"citation": r["citation"], "title": r.get("title", ""),
+             "chunks": [{"section": "article", "text": r["text"]}]}
+            for r in rows if set(r.get("domains") or []) & set(domains)]
 
 
 # ── 파이프라인 ────────────────────────────────────────
@@ -117,19 +137,24 @@ def run(question: str, searcher: Any, llm: Any, answer_model: str = config.ANSWE
     if on_sources:
         on_sources(rw, precs, laws)
     ans = llm.answer(question, build_sources(precs, laws), model=answer_model)
-
-    allowed = allowed_citations(precs, laws)
-    sections, removed = {}, []
-    for key, _ in SECTIONS:
-        text, _ = substitute_tags(getattr(ans, key), precs, laws)
-        sections[key], r = clean_section(text, allowed)
-        removed += r
+    sections, removed = verify(ans, SECTIONS, precs, laws)
     if removed:
         print(f"🧹 검증에 걸려 지운 문장 {len(removed)}개")
         for s in removed:
             print(f"   - {s}")
     return {"markdown": assemble(sections, config.DISCLAIMER), "rewrite": rw,
             "precedents": precs, "laws": laws, "removed": removed}
+
+
+def judge(question: str, precs: list[dict], laws: list[dict], answer_md: str, llm: Any,
+          model: str = config.JUDGE_MODEL, procedure: list[dict] = ()) -> dict:
+    """AI 판단(참고용): 검색 근거 + 절차 조문 + 기존 답변 → 유리·불리한 점, 쟁점, 증거, 다음 행동.
+    절차 조문은 검색 조문 뒤에 [조문N] 번호를 이어서 붙이고, 인용 검증은 답변과 똑같이 한다."""
+    laws = list(laws) + list(procedure)
+    ans = llm.judge(question, build_sources(precs, laws), answer_md, model=model)
+    sections, removed = verify(ans, JUDGE_SECTIONS, precs, laws)
+    return {"markdown": assemble(sections, config.JUDGE_DISCLAIMER, JUDGE_SECTIONS, heading="####"),
+            "removed": removed, "model": model}
 
 
 def main() -> None:

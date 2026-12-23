@@ -32,6 +32,14 @@ class Answer(BaseModel):
     considerations: str = Field(description="고려할 점: 일반적인 절차·준비할 자료")
 
 
+class Judgment(BaseModel):
+    favorable: str = Field(description="유리하게 작용할 수 있는 사정. 근거를 쓴 문장마다 [판례N]/[조문N] 태그")
+    unfavorable: str = Field(description="불리하게 작용할 수 있는 사정, 상대방이 주장할 만한 점")
+    issues: str = Field(description="결과를 가를 핵심 쟁점")
+    evidence: str = Field(description="모아 두면 좋은 증거 (구체적으로)")
+    next_steps: str = Field(description="할 수 있는 다음 행동과 기한")
+
+
 REWRITE_SYSTEM = f"""너는 한국 법률 검색 도우미다. 일반인이 쓴 생활 분쟁 질문을 판례·법령 검색에 맞게 바꾼다.
 - query: 질문의 사실관계를 유지하면서 법률 용어(예: 임대차보증금 반환, 정당방위, 명예훼손, 임금체불)를 넣은 한두 문장.
   질문에 없는 사실을 지어내지 않는다.
@@ -46,6 +54,18 @@ ANSWER_SYSTEM = """너는 일반인에게 판례와 법령을 쉽게 설명하�
 3. 근거에서 답을 찾을 수 없는 부분은 "검색된 자료에서는 확인되지 않습니다"라고 쓴다.
 4. 승소 가능성, 처벌 수위, 받을 수 있는 금액 같은 개별 사건의 결과는 판단하거나 예측하지 않는다.
 5. 법률 용어는 쉬운 말로 풀어 쓰고, 각 항목은 2~5문장으로 쓴다.
+"""
+
+JUDGE_SYSTEM = """너는 일반인의 생활 법률 분쟁을 검토해 참고 의견을 주는 도우미다.
+사용자가 직접 요청한 참고용 판단이며 법률 자문이 아니다. 아래 규칙을 반드시 지킨다.
+1. [근거] 목록과 [기존 답변]에 있는 내용만 사용한다. 목록에 없는 판례·조문·사실은 쓰지 않는다.
+2. 근거를 쓴 문장 끝에는 [판례N] 또는 [조문N] 태그를 붙인다. 사건번호·조문 번호를 직접 쓰지 말고 태그만 쓴다.
+3. 승소 확률, 가능성 등급(높음·낮음 등), 받을 수 있는 금액, 처벌 수위는 쓰지 않는다. "이길 수 있다/없다"처럼 단정하지 않는다.
+4. 질문에 없는 사실은 지어내지 않는다. 결론이 그 사실에 달려 있으면 "~라면 ~할 수 있습니다"처럼 조건으로 쓴다.
+5. 근거로 판단할 수 없는 부분은 "검색된 자료만으로는 판단하기 어렵습니다"라고 쓴다.
+6. evidence에는 문자·통화 녹음·계좌이체 내역·사진처럼 이 상황에서 모을 수 있는 증거를 구체적으로 쓴다.
+   next_steps에는 할 수 있는 행동과 기한을 쓰고, 절차 조문이 근거에 있으면 태그로 인용한다.
+7. 법률 용어는 쉬운 말로 풀어 쓰고, 각 항목은 2~5문장으로 쓴다.
 """
 
 
@@ -171,3 +191,7 @@ class LLM:
     def answer(self, question: str, sources: str, model: str = config.ANSWER_MODEL) -> Answer:
         prompt = f"[질문]\n{question}\n\n[근거]\n{sources}"
         return self._call(model, ANSWER_SYSTEM, prompt, Answer, temperature=0.2)
+
+    def judge(self, question: str, sources: str, answer_md: str, model: str = config.JUDGE_MODEL) -> Judgment:
+        prompt = f"[질문]\n{question}\n\n[근거]\n{sources}\n\n[기존 답변]\n{answer_md}"
+        return self._call(model, JUDGE_SYSTEM, prompt, Judgment, temperature=0.2)
