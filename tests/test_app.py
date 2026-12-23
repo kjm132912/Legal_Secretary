@@ -43,6 +43,9 @@ def test_example_pill_fills_question(monkeypatch) -> None:
     at = _run(monkeypatch, "")
     at.pills[0].set_value("층간소음").run()
     assert at.text_area[0].value == "윗집 층간소음 때문에 너무 힘들어요. 손해배상 받을 수 있나요"
+    assert at.pills[0].value is None                # 채운 뒤 선택 표시는 풀린다
+    at.pills[0].set_value("쌍방폭행").run()           # 다른 예시를 다시 눌러도 바뀐다
+    assert at.text_area[0].value.startswith("술집에서 시비가")
 
 
 def _fake_app(monkeypatch) -> AppTest:

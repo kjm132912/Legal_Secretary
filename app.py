@@ -256,6 +256,7 @@ def search_and_answer(question: str, model: str, judge_model: str) -> None:
 def fill_example() -> None:
     if st.session_state.get("example"):
         st.session_state["question"] = EXAMPLES[st.session_state["example"]]
+        st.session_state["example"] = None      # 채운 뒤 선택 표시는 해제한다
 
 
 def main() -> None:
