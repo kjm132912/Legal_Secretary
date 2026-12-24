@@ -116,7 +116,7 @@ REQUEST_INTERVAL = 0.3
 # ── 검색 ─────────────────────────────────────────────
 EMBED_MODEL = "snunlp/KR-SBERT-V40K-klueNLI-augSTS"
 EMBED_BATCH = 64          # GTX 1060 3GB 기준 GPU 메모리 약 0.7GB
-EMBED_DEVICE = "cuda"     # GPU가 없으면 "cpu"
+EMBED_DEVICE = "cuda"     # GPU가 없으면 search.get_model이 "cpu"로 바꾼다
 
 # 청크 길이(글자). KR-SBERT는 128토큰(한국어 약 250~300자)까지만 읽으므로 그 안으로 자른다
 CHUNK_MAX_CHARS = 300

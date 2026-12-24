@@ -151,8 +151,11 @@ def tokenize(text: str) -> list[str]:
 
 @lru_cache(maxsize=1)
 def get_model() -> Any:
+    import torch
     from sentence_transformers import SentenceTransformer
-    return SentenceTransformer(config.EMBED_MODEL, device=config.EMBED_DEVICE)
+    # GPU가 없는 서버(배포용)에서는 CPU로 돌린다
+    device = config.EMBED_DEVICE if torch.cuda.is_available() else "cpu"
+    return SentenceTransformer(config.EMBED_MODEL, device=device)
 
 
 def load_prec_refs(path: Path) -> dict[str, str | None]:
