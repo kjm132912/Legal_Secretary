@@ -20,4 +20,4 @@ __pycache__/
 .vscode/
 
 # 평가 실행 로그
-eval/run_log.txt
+eval/run_log*.txt
