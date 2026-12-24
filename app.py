@@ -76,9 +76,9 @@ def guide_panel() -> None:
     """첫 화면 오른쪽 칸: 이용 순서 안내 (입력칸 옆 빈 공간을 채운다)."""
     with st.container(border=True):
         st.markdown("#### 이렇게 도와드려요")
-        st.markdown("1. 겪고 있는 상황을 평소 말투로 적습니다.\n"
+        st.markdown("1. 겪고 있는 상황을 자세히 적습니다.\n"
                     "2. 비슷한 판례와 관련 법 조문을 찾습니다.\n"
-                    "3. 찾은 근거만으로 설명하고, 인용한 사건번호·조문이 실제 근거에 있는지 대조합니다.")
+                    "3. 검색된 근거기반으로 설명하고, 인용한 사건번호·조문이 실제 근거에 있는지 대조합니다.")
         st.markdown("직접 상담이 필요하면\n\n" + "\n".join(org_line(o) for o in config.HELP_ORGS["공통"]))
 
 
